@@ -1,0 +1,184 @@
+import { createServer, type IncomingMessage } from 'node:http'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { extname, resolve, sep } from 'node:path'
+import { WebSocket, WebSocketServer } from 'ws'
+import { MAP_PATH, SAVE_MS, SNAPSHOT_MS, SPAWN, VERSION } from '../../shared/config/index.js'
+import { readMap } from '../../shared/map.js'
+import { overlapsMap } from '../../shared/movement.js'
+import { fromClient, parseMessage, type ServerMessage } from '../../shared/protocol.js'
+import { ConnectionLimit, getGuest } from './auth/guest.js'
+import { routeChat } from './chat.js'
+import { createStore } from './db.js'
+import { applyInput, openSession, selfView, type Session } from './session.js'
+import { readSettings } from './settings.js'
+import { World } from './world.js'
+
+const port = Number(process.env.PORT ?? 3001)
+const { collisionMap, grass } = readMap(JSON.parse(readFileSync(resolve('client/public', '.' + MAP_PATH), 'utf8')))
+const store = createStore(process.env.DB_PATH ?? 'data/terralume.sqlite')
+const world = new World(collisionMap, grass, store)
+let settings = readSettings(process.env.SETTINGS_PATH)
+process.on('SIGHUP', () => {
+  try {
+    settings = readSettings(process.env.SETTINGS_PATH)
+    console.info('Configuração de chat e origens recarregada.')
+  } catch (error) { console.error('Configuração rejeitada:', error) }
+})
+const originAllowed = (origin?: string) => !origin || settings.allowedOrigins.includes('*') || settings.allowedOrigins.includes(origin)
+const devProxy = process.env.TERRALUME_DEV_PROXY === '1'
+const staticDir = resolve('client/dist')
+const media: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
+}
+const server = createServer((req, res) => {
+  let path: string
+  try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://local').pathname) }
+  catch { res.writeHead(400).end(); return }
+  if (path === '/status' && req.method === 'GET') {
+    const origin = req.headers.origin
+    if (origin && originAllowed(origin)) res.setHeader('Access-Control-Allow-Origin', settings.allowedOrigins.includes('*') ? '*' : origin)
+    res.setHeader('Vary', 'Origin')
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    res.end(JSON.stringify({ online: world.players.size, version: VERSION }))
+    return
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return }
+  const file = resolve(staticDir, '.' + (path === '/' ? '/index.html' : path))
+  if (!file.startsWith(staticDir + sep) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return }
+  res.writeHead(200, { 'Content-Type': media[extname(file)] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' })
+  if (req.method === 'HEAD') res.end()
+  else createReadStream(file).on('error', () => res.destroy()).pipe(res)
+})
+
+const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 })
+const limiter = new ConnectionLimit()
+const sessions = new Map<number, { session: Session; socket: WebSocket }>()
+const active = new Set<WebSocket>()
+const send = (socket: WebSocket, msg: ServerMessage) => {
+  if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 128 * 1024) socket.send(JSON.stringify(msg))
+}
+const ipFor = (req: IncomingMessage) => {
+  const addr = req.socket.remoteAddress ?? 'unknown'
+  const proxied = req.headers['x-terralume-ip']
+  return devProxy && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(addr) && typeof proxied === 'string' ? proxied : addr
+}
+server.on('upgrade', (req, socket, head) => {
+  const ip = ipFor(req)
+  const allowed = req.url === '/ws' && originAllowed(req.headers.origin)
+  const pass = allowed && limiter.accept(ip, performance.now())
+  if (!pass) {
+    const status = allowed ? '429 Too Many Requests' : '403 Forbidden'
+    socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+    return
+  }
+  wss.handleUpgrade(req, socket, head, websocket => wss.emit('connection', websocket, req))
+})
+
+wss.on('connection', (socket, req) => {
+  let session: Session | undefined
+  const timeout = setTimeout(() => socket.close(1008, 'Login'), 4500)
+  const error = (message: string) => send(socket, { type: 'error', message })
+  socket.on('pong', () => active.add(socket))
+  active.add(socket)
+  socket.on('error', err => console.warn('WebSocket:', err.message))
+  socket.on('message', (buffer, binary) => {
+    const msg = binary ? null : parseMessage(fromClient, buffer.toString())
+    if (!msg) { console.warn('Mensagem inválida ignorada de', ipFor(req)); return }
+    const now = performance.now()
+    if (msg.type === 'hello') {
+      if (session) return
+      clearTimeout(timeout)
+      try {
+        const guest = getGuest(store, msg.token)
+        const previous = sessions.get(guest.character.id)
+        if (previous) {
+          store.save(previous.session)
+          world.remove(previous.session)
+          guest.character.x = previous.session.x
+          guest.character.y = previous.session.y
+          guest.character.hearts = previous.session.hearts
+          guest.character.playedMs = previous.session.playedMs
+          previous.socket.close(4000, 'Convidado aberto em outra aba')
+        }
+        if (overlapsMap(guest.character.x, guest.character.y, collisionMap)) Object.assign(guest.character, SPAWN)
+        session = openSession(guest.character, now)
+        world.players.set(session.id, session)
+        sessions.set(session.id, { session, socket })
+        send(socket, { type: 'welcome', token: guest.token, you: selfView(session, now) })
+      } catch (err) {
+        console.error('Login convidado:', err)
+        error('Não foi possível abrir o convidado.')
+        socket.close(1011)
+      }
+      return
+    }
+    if (!session || sessions.get(session.id)?.socket !== socket) return
+    switch (msg.type) {
+      case 'input':
+        applyInput(session, msg, now, collisionMap)
+        world.collect(session, now)
+        break
+      case 'action':
+        world.action(session, msg.action, now)
+        break
+      case 'chat': {
+        const routed = routeChat(session, msg.text, world.players.values(), now, settings)
+        if ('error' in routed) error(routed.error)
+        else {
+          for (const player of routed.recipients) {
+            const peer = sessions.get(player.id)
+            if (peer) send(peer.socket, routed.message)
+          }
+        }
+        break
+      }
+      case 'ping': send(socket, { type: 'pong', stamp: msg.stamp }); break
+    }
+  })
+  socket.on('close', () => {
+    clearTimeout(timeout)
+    active.delete(socket)
+    if (!session || sessions.get(session.id)?.socket !== socket) return
+    store.save(session)
+    world.remove(session)
+    sessions.delete(session.id)
+  })
+})
+
+const tick = setInterval(() => {
+  const now = performance.now()
+  world.tick(now)
+  for (const { session, socket } of sessions.values()) {
+    if (now - session.lastSave >= SAVE_MS) {
+      store.save(session)
+      session.lastSave = now
+    }
+    send(socket, world.snapshot(session, now))
+  }
+}, SNAPSHOT_MS)
+const heartbeat = setInterval(() => {
+  limiter.prune(performance.now())
+  for (const socket of wss.clients) {
+    if (!active.delete(socket)) socket.terminate()
+    else socket.ping()
+  }
+}, 25_000)
+
+const stop = () => {
+  clearInterval(tick)
+  clearInterval(heartbeat)
+  for (const { session, socket } of sessions.values()) {
+    store.save(session)
+    world.remove(session)
+    socket.terminate()
+  }
+  sessions.clear()
+  for (const socket of wss.clients) socket.terminate()
+  wss.close()
+  server.close(() => store.close())
+}
+process.once('SIGINT', stop)
+process.once('SIGTERM', stop)
+server.listen(port, '0.0.0.0', () => console.info(`Terralume WS/HTTP em http://localhost:${port}`))

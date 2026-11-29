@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "strict": true,
+    "esModuleInterop": true, "skipLibCheck": true, "noEmit": true,
+    "resolveJsonModule": true, "types": ["node", "vite/client"]
+  },
+  "include": ["client/src", "client/vite.config.ts", "server/src", "shared", "tests", "playwright.config.ts", "vitest.config.ts"]
+}

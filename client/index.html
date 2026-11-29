@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#ddd0ac">
+    <title>Vilarejo Terralume · Online Classic</title>
+  </head>
+  <body>
+    <main id="app">
+      <div id="game" aria-label="Vilarejo Terralume"></div>
+      <div id="overlay"></div>
+      <section id="splash" aria-label="Tela inicial">
+        <div class="splash-art"></div>
+        <div class="splash-shade"></div>
+        <div id="fallback-title"><h1>Vilarejo Terralume</h1><p>Online Classic</p></div>
+        <div class="splash-bottom">
+          <nav aria-label="Tela inicial">
+            <button id="play" class="primary">Jogar</button>
+            <button disabled title="Em breve">Identificar <small>Em breve</small></button>
+            <button id="options">Opções</button>
+            <button id="about">Sobre</button>
+          </nav>
+          <footer><span id="version"></span><span id="status" role="status">Verificando servidor…</span></footer>
+        </div>
+        <div class="loading paper" hidden aria-live="polite">
+          <h2 id="load-label"></h2>
+          <progress id="progress" max="3" value="0"></progress>
+          <p id="tip"></p>
+          <button id="retry" class="primary" hidden>Tentar de novo</button>
+        </div>
+      </section>
+      <dialog id="dialog" class="paper">
+        <div id="dialog-content"></div>
+        <form method="dialog"><button>Fechar</button></form>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

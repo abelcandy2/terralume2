@@ -69,7 +69,10 @@ export function bootSplash() {
     dialog.showModal()
   }
   window.addEventListener('contextmenu', event => event.preventDefault())
-  window.addEventListener('wheel', event => event.preventDefault(), { passive: false })
+  window.addEventListener('wheel', event => {
+    const scrollChat = event.target instanceof Element && event.target.closest('#chat-log')
+    if (event.ctrlKey || !scrollChat) event.preventDefault()
+  }, { passive: false })
   window.addEventListener('gesturestart', event => event.preventDefault(), { passive: false })
 }
 

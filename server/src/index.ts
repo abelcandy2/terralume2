@@ -30,7 +30,7 @@ const staticDir = resolve('client/dist')
 const media: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
+  '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.woff': 'font/woff',
 }
 const server = createServer((req, res) => {
   let path: string
@@ -181,4 +181,7 @@ const stop = () => {
 }
 process.once('SIGINT', stop)
 process.once('SIGTERM', stop)
-server.listen(port, '0.0.0.0', () => console.info(`Terralume WS/HTTP em http://localhost:${port}`))
+server.listen(port, '0.0.0.0', () => {
+  const address = server.address()
+  if (address && typeof address === 'object') console.info(`Terralume WS/HTTP em http://localhost:${address.port}`)
+})

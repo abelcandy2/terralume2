@@ -113,3 +113,6 @@ async function play() {
 byId('play').onclick = () => void play()
 retry.onclick = () => void play()
 window.addEventListener('pagehide', () => net?.close())
+window.addEventListener('pageshow', event => {
+  if (event.persisted && entered) presentError('Conexão pausada. Entre de novo para continuar.')
+})

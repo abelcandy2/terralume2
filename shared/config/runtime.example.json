@@ -1,0 +1,5 @@
+{
+  "chatFilter": ["merda", "porra", "caralho", "puta", "viado"],
+  "chatRadius": 384,
+  "allowedOrigins": ["*"]
+}

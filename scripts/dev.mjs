@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
-const port = process.env.CLIENT_PORT ?? '5173'
+const portFlag = process.argv.indexOf('--port')
+const port = (portFlag >= 0 ? process.argv[portFlag + 1] : process.env.CLIENT_PORT) ?? '5173'
 const serverPort = process.env.PORT ?? '3001'
 const server = spawn(process.execPath, ['--watch', '--import', 'tsx', 'server/src/index.ts'], {
   stdio: 'inherit', env: { ...process.env, TERRALUME_DEV_PROXY: '1' },
 })
-const client = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'client'], { stdio: 'inherit' })
+const client = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'client'], {
+  stdio: 'inherit', env: { ...process.env, CLIENT_PORT: port },
+})
 const urls = Object.values(networkInterfaces()).flat().filter(iface => iface?.family === 'IPv4' && !iface.internal)
   .map(iface => `http://${iface.address}:${port}`)
 console.log(`Terralume no navegador: http://localhost:${port}${urls.length ? '\nNa mesma Wi-Fi: ' + urls.join(', ') : ''}`)

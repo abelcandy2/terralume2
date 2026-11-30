@@ -1,3 +1,7 @@
+import { ProfileTap } from '../../shared/profile-input.js'
+import { openProfile, applyPreferences } from './ui/profile.js'
+import { request } from './ui/account.js'
+import { profileView } from '../../shared/features.js'
 import Phaser from 'phaser'
 import type { readMap } from '../../shared/map.js'
 import { facing, IDLE, type Point, type Vector } from '../../shared/movement.js'
@@ -24,6 +28,8 @@ interface Avatar {
 interface Bubble { text: string; until: number }
 
 export class WorldScene extends Phaser.Scene {
+  private readonly profileTap = new ProfileTap()
+  private names = true
   private prediction!: Prediction
   private ui?: GameUI
   private objects!: Phaser.Tilemaps.TilemapLayer
@@ -83,10 +89,21 @@ export class WorldScene extends Phaser.Scene {
       this.net.send({ type: 'action', action })
     })
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.ui?.dispose())
+    void request('/api/game', profileView, { kind: 'profile' }).then(profile => {
+      if (profile.options) { applyPreferences(profile.options); this.names = profile.options.names }
+    }).catch(() => undefined)
+    window.addEventListener('terralume:preferences', this.refreshPreferences)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('terralume:preferences', this.refreshPreferences))
     this.net.onMessage = msg => this.receive(msg)
     this.ui.updateHud(this.you, this.online, this.ping)
     this.drawAvatar(this.you, performance.now())
     this.ready()
+  }
+
+  private refreshPreferences = () => {
+    void request('/api/game', profileView, { kind: 'profile' }).then(profile => {
+      if (profile.options) this.names = profile.options.names
+    }).catch(() => undefined)
   }
 
   private setVector(vector: Vector) {
@@ -140,7 +157,7 @@ export class WorldScene extends Phaser.Scene {
     if (!entity) {
       const common = { fontFamily: theme.font, resolution: 2 }
       entity = {
-        image: this.add.image(p.x, p.y, playerTexture(this, p.colors, p.direction, 0)).setOrigin(.5, .84),
+        image: this.add.image(p.x, p.y, playerTexture(this, p.colors, p.direction, 0, p.cosmetics)).setOrigin(.5, .84),
         label: this.add.text(0, 0, p.name, { ...common, fontSize: '14px', color: '#fff0cd', stroke: '#26251d', strokeThickness: 3 }).setOrigin(.5, 1),
         bubble: this.add.text(0, 0, '', {
           ...common, fontSize: '15px', color: theme.ink, backgroundColor: theme.light, align: 'center',
@@ -148,12 +165,17 @@ export class WorldScene extends Phaser.Scene {
         }).setOrigin(.5, 1).setVisible(false),
         fx: this.add.graphics(),
       }
+      entity.image.setInteractive().on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        const rect = this.game.canvas.getBoundingClientRect()
+        if (this.profileTap.accept(p.id, p.id === this.you.id, pointer.x * rect.width / this.scale.gameSize.width,
+          pointer.y * rect.height / this.scale.gameSize.height, performance.now())) void openProfile(p.id)
+      })
       this.avatars.set(p.id, entity)
     }
     const phase = p.moving ? Math.floor(now / 91) % 4 : 0
     const x = Math.round(p.x), y = Math.round(p.y)
-    entity.image.setTexture(playerTexture(this, p.colors, p.direction, phase)).setPosition(x, y).setDepth(y)
-    entity.label.setText(p.name).setPosition(x, y - 27).setDepth(2000)
+    entity.image.setTexture(playerTexture(this, p.colors, p.direction, phase, p.cosmetics)).setPosition(x, y).setDepth(y)
+    entity.label.setVisible(this.names).setColor(p.owner ? theme.admin : p.vip ? theme.gold : theme.light).setText(p.owner ? `[ADM] ${p.name}` : p.vip ? `★ ${p.name}` : p.name).setPosition(x, y - 27).setDepth(2000)
     const chat = this.bubbles.get(p.id)
     entity.bubble.setVisible(Boolean(chat && chat.until > now))
     if (chat && chat.until > now) entity.bubble.setText(chat.text).setPosition(x, y - 46).setDepth(2001)

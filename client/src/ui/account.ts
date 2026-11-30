@@ -32,7 +32,10 @@ export function show(heading: string, back?: () => void) {
   const close = button('Voltar', () => back ? back() : panel.close())
   close.className = 'feature-back'
   footer.append(close)
+  panel.onkeydown = null
   panel.replaceChildren(title, body, footer)
+  window.dispatchEvent(new Event('terralume:panel'))
+  panel.onclose = () => window.dispatchEvent(new Event('terralume:panel-close'))
   if (!panel.open) panel.showModal()
   return { panel, title, body, footer }
 }

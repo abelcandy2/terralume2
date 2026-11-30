@@ -1,3 +1,4 @@
+import type { ProfileView } from '../../shared/features.js'
 import type Phaser from 'phaser'
 import type { Direction } from '../../shared/movement.js'
 import type { PlayerColors } from '../../shared/protocol.js'
@@ -8,8 +9,8 @@ const skinLight = '#f4cca0'
 const hair = '#503338'
 const hairLight = '#83534a'
 
-export function playerTexture(scene: Phaser.Scene, colors: PlayerColors, direction: Direction, phase: number) {
-  const key = `player:${Object.values(colors).join(':')}:${direction}:${phase}`
+export function playerTexture(scene: Phaser.Scene, colors: PlayerColors, direction: Direction, phase: number, look?: ProfileView['cosmetics']) {
+  const key = `player:${Object.values(colors).join(':')}:${direction}:${phase}:${look ? Object.values(look).join('') : ''}`
   if (scene.textures.exists(key)) return key
   const texture = scene.textures.createCanvas(key, 24, 32)
   if (!texture) return '__MISSING'
@@ -46,6 +47,15 @@ export function playerTexture(scene: Phaser.Scene, colors: PlayerColors, directi
     if (!side) r(8,10+bob,1,2,ink)
     r(side ? 17 : 11,12+bob,2,1,'#a76f58')
   } else r(7, 12 + bob, 10, 2, '#70454a')
+  if (look) {
+    const shades = ['#503338','#975d4a','#505b92','#526941','#b48536']
+    if (look.Head) r(7, 5 + bob, 10, 2, shades[look.Head])
+    if (look.Hat) { r(4, 4 + bob, 16, 2, shades[look.Hat]); r(8, 1 + bob, 8, 3, shades[look.Hat]) }
+    if (look.Accessory) r(14, 10 + bob, 5, 2, shades[look.Accessory])
+    if (look.Body) r(9, 16 + bob, 6, 2, shades[look.Body])
+    if (look.Shield) r(1, 16, 5, 8, shades[look.Shield])
+    if (look.Sword) r(22, 12, 2, 11, shades[look.Sword])
+  }
   texture.refresh()
   return key
 }

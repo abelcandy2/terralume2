@@ -1,3 +1,4 @@
+import type { ProfileView } from '../../shared/features.js'
 import { INPUT_TOLERANCE_MS, MAX_INPUT_MS } from '../../shared/config/index.js'
 import { applyMovement, type Direction, type MoveInput } from '../../shared/movement.js'
 import type { CollisionMap } from '../../shared/map.js'
@@ -5,6 +6,15 @@ import type { SelfView } from '../../shared/protocol.js'
 import type { Character } from './db.js'
 
 export interface Session extends Character {
+  alignment?: number
+  cosmetics?: ProfileView['cosmetics']
+  owner?: boolean
+  vip?: boolean
+  showNames?: boolean
+  invisible?: boolean
+  god?: boolean
+  speed?: number
+  noclip?: boolean
   direction: Direction
   lastSeq: number
   spawnCount: number
@@ -45,7 +55,7 @@ export function applyInput(session: Session, input: MoveInput, now: number, map:
 export function playerView(s: Session, now: number) {
   return {
     id: s.id, name: s.name, handle: `${s.name}#${s.id}`, direction: s.direction, x: s.x, y: s.y,
-    colors: s.colors, action: now < s.actionUntil ? s.action : null, moving: now - s.lastMoveAt < 105,
+    colors: s.colors, cosmetics: s.cosmetics, owner: s.owner, vip: s.vip, action: now < s.actionUntil ? s.action : null, moving: now - s.lastMoveAt < 105,
   }
 }
 

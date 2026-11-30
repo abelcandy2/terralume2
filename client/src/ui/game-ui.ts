@@ -120,6 +120,15 @@ export class GameUI {
     this.overlay.addEventListener('terralume:clear', resetStick)
     const abort = new AbortController()
     const options = { signal: abort.signal }
+    window.addEventListener('terralume:panel', () => {
+      this.keyboard.blocked = true
+      resetStick()
+      this.keyboard.clear()
+    }, options)
+    window.addEventListener('terralume:panel-close', () => {
+      this.keyboard.blocked = !this.chat.hidden
+      this.keyboard.clear()
+    }, options)
     window.addEventListener('blur', resetStick, options)
     document.addEventListener('visibilitychange', resetStick, options)
     this.dispose = () => {

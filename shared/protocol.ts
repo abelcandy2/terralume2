@@ -1,3 +1,4 @@
+import { cosmetics } from './features.js'
 import { z } from 'zod'
 import { MAX_INPUT_MS } from './config/index.js'
 
@@ -13,7 +14,7 @@ const limitText = (limit: number) => z.string().refine(s => Array.from(s).length
 export const CHAT_LIMIT = 120
 const player = pose.extend({
   id: z.number().int(), name: z.string(), handle: z.string(), colors, moving: z.boolean(),
-  action: action.nullable(),
+  action: action.nullable(), cosmetics: cosmetics.optional(), owner: z.boolean().optional(), vip: z.boolean().optional(),
 })
 const yourPlayer = player.extend({ hearts: z.number().int(), gralats: z.number().int(), lastSeq: seq, spawnCount: seq })
 const monster = point.extend({ id: seq, hearts: seq, chasing: z.boolean() })

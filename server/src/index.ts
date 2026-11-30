@@ -1,3 +1,7 @@
+import { z } from 'zod'
+import { profileCommands } from '../../shared/features.js'
+import { createProfiles } from './features/profile.js'
+import { normalizeEmail } from './auth/email.js'
 import { createAuth, smtpMailer } from './auth/email.js'
 import { bearer, json, readJson } from './api-http.js'
 import { codeRequest, codeVerify } from '../../shared/account.js'
@@ -22,6 +26,7 @@ const store = createStore(process.env.DB_PATH ?? 'data/terralume.sqlite')
 const auth = createAuth(store, process.env.OWNER_EMAIL ?? '', smtpMailer(process.env))
 const world = new World(collisionMap, grass, store)
 let settings = readSettings(process.env.SETTINGS_PATH)
+const profiles = createProfiles(store, world.players, normalizeEmail(process.env.OWNER_EMAIL ?? ''), () => settings.chatFilter)
 process.on('SIGHUP', () => {
   try {
     settings = readSettings(process.env.SETTINGS_PATH)
@@ -40,7 +45,7 @@ const server = createServer((req, res) => {
   let path: string
   try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://local').pathname) }
   catch { res.writeHead(400).end(); return }
-  if (path.startsWith('/api/account/')) {
+  if (path.startsWith('/api/account/') || path === '/api/game') {
     void accountApi(path, req, res).catch(error => json(res, 400, { error: error instanceof Error ? error.message : 'Pedido inválido.' }))
     return
   }
@@ -86,7 +91,11 @@ async function accountApi(path: string, req: IncomingMessage, res: import('node:
   const account = auth.accountByToken(token)
   const ip = ipFor(req)
   if (auth.banned(account?.id, ip)) { json(res, 403, { error: 'Acesso suspenso.' }); return }
-  if (path === '/api/account/me' && req.method === 'GET') {
+  if (path === '/api/game' && req.method === 'POST') {
+    if (!account) { json(res, 401, { error: 'Entre no jogo para continuar.' }); return }
+    const command = await readJson(req, z.discriminatedUnion('kind', profileCommands))
+    json(res, 200, profiles.run(account.characterId, command))
+  } else if (path === '/api/account/me' && req.method === 'GET') {
     json(res, 200, { verified: Boolean(account?.verified), owner: auth.role(account) === 'owner' })
   } else if (path === '/api/account/code' && req.method === 'POST') {
     const { email } = await readJson(req, codeRequest)
@@ -144,6 +153,10 @@ wss.on('connection', (socket, req) => {
         }
         if (overlapsMap(guest.character.x, guest.character.y, collisionMap)) Object.assign(guest.character, SPAWN)
         session = openSession(guest.character, now)
+        session.owner = auth.role(guest.account) === 'owner'
+        session.alignment = profiles.row.get(session.id)?.alignment
+        session.cosmetics = profiles.appearance(session.id)
+        session.vip = Boolean(profiles.vip(session.id))
         world.players.set(session.id, session)
         sessions.set(session.id, { session, socket })
         send(socket, { type: 'welcome', token: guest.token, you: selfView(session, now) })

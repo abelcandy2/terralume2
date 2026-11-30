@@ -5,6 +5,10 @@ export const theme = {
   muted: '#65513a',
   accent: '#ebc780',
   font: '"Crimson Text", Georgia, serif',
+  admin: '#ffacb7',
+  gold: '#f2c65b',
+  green: '#216636',
+  red: '#912e35',
   heart: '#f06a69',
   gem: '#80df9a',
 } as const

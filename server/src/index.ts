@@ -1,3 +1,6 @@
+import { rankingCommand, mapCommand } from '../../shared/rankings.js'
+import { createRankings } from './features/rankings.js'
+import { worldMap } from './features/world-map.js'
 import { socialCommands } from '../../shared/social.js'
 import { createSocial } from './features/social.js'
 import { createInventory } from './features/inventory.js'
@@ -34,7 +37,11 @@ const world = new World(collisionMap, grass, store)
 let rules = { ...DEFAULT_RUNTIME, timezone: process.env.TZ || DEFAULT_RUNTIME.timezone }
 world.rules = () => rules
 const inventory = createInventory(store)
-const combat = createCombat(store, () => rules)
+const rankings = createRankings(store, () => rules)
+const combat = createCombat(store, () => rules, (attacker,victim) => rankings.score(attacker,'kills',victim))
+world.onMonsterKill = player => { rankings.score(player,'monsters') }
+rankings.runMonthly()
+let monthlyAt = 0
 const field = createFieldItems(world, inventory, combat)
 world.combat = combat
 world.field = field
@@ -107,9 +114,11 @@ async function accountApi(path: string, req: IncomingMessage, res: import('node:
   if (auth.banned(account?.id, ip)) { json(res, 403, { error: 'Acesso suspenso.' }); return }
   if (path === '/api/game' && req.method === 'POST') {
     if (!account) { json(res, 401, { error: 'Entre no jogo para continuar.' }); return }
-    const command = await readJson(req, z.discriminatedUnion('kind', [...profileCommands,...inventoryCommands,...socialCommands]))
+    const command = await readJson(req, z.discriminatedUnion('kind', [...profileCommands,...inventoryCommands,...socialCommands,rankingCommand,mapCommand]))
     const id = account.characterId
-    if (command.kind === 'inventory') json(res, 200, inventory.view(id))
+    if (command.kind === 'ranking') json(res, 200, rankings.view(id,command.metric,command.period))
+    else if (command.kind === 'worldMap') json(res,200,worldMap(id,auth.role(account) === 'owner',world,profiles,social))
+    else if (command.kind === 'inventory') json(res, 200, inventory.view(id))
     else if (command.kind === 'equip') json(res, 200, inventory.equip(id, command.slot, command.item))
     else if (command.kind === 'drop') {
       const player = world.players.get(id)
@@ -246,6 +255,7 @@ wss.on('connection', (socket, req) => {
 const tick = setInterval(() => {
   const now = performance.now()
   world.tick(now)
+  if (now >= monthlyAt) { rankings.runMonthly(); monthlyAt = now + 15_000 }
   for (const { session, socket } of sessions.values()) {
     if (now - session.lastSave >= SAVE_MS) {
       store.save(session)
@@ -254,6 +264,11 @@ const tick = setInterval(() => {
     if (session.statusAt === undefined || now - session.statusAt >= 2000) {
       session.statusAt = now
       session.vip = Boolean(profiles.vip(session.id))
+      const awards = rankings.unseen(session.id)
+      if (awards.length) {
+        for (const row of awards) send(socket, { type:'notice', message: `Prêmio mensal · ${row.tipo} · ${row.period_key}` })
+        rankings.markNotified(session.id)
+      }
       const counts = social.unread(session.id)
       if (session.unreadPm !== undefined && counts.pm > session.unreadPm) send(socket, { type: 'notice', message: 'Você tem mensagens privadas não lidas.' })
       session.unreadPm = counts.pm

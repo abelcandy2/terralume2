@@ -1,3 +1,4 @@
+import { openRanking, openWorldMap } from './rankings.js'
 import { z } from 'zod'
 import { GAME_NAME, GAME_SUBTITLE, VERSION } from '../../../shared/config/index.js'
 import { accountResult } from '../../../shared/account.js'
@@ -39,9 +40,9 @@ export class GameMenu {
       { label:'Amigos', icon:'♟', action:this.friends, badge:'friends' },
       { label:'Guildas', icon:'⚑', action:() => this.guild() },
       { label:'Casas', icon:'⌂', disabled:true, action:() => {} },
-      { label:'Pontuações', icon:'♜', action:() => { show('Pontuações',this.open).body.textContent = 'Em breve.' } },
+      { label:'Pontuações', icon:'♜', action:() => openRanking(this.open) },
       { label:'Histórico de MP', icon:'▣', action:this.pm, badge:'pm' },
-      { label:'Mapa', icon:'◫', action:() => { show('Mapa',this.open).body.textContent = 'Em breve.' } },
+      { label:'Mapa', icon:'◫', action:() => { void openWorldMap(this.open) } },
     ]
     const marks: Partial<Record<'news'|'pm'|'friends',HTMLElement>> = {}
     for (const option of options) {

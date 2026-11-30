@@ -126,3 +126,7 @@ kbd { font: inherit; padding: 0 3px; margin-left: 4px; border: 1px solid #897758
 .feature-row button { margin: .2em; }
 .feature-error { color: var(--red); }
 .vip-chat { color: var(--vip-ink, #775006); }
+.rank-table { width: 100%; border-collapse: collapse; text-align: left; }
+.rank-table th, .rank-table td { border-bottom: 1px solid var(--muted); padding: .25rem .55rem; }
+.rank-self { color: var(--ink); background: var(--accent); font-weight: bold; }
+.world-map { width: 100%; max-height: 52dvh; object-fit: contain; image-rendering: pixelated; }

@@ -6,4 +6,4 @@ Requer Android 8.0 ou superior e o Android System WebView atualizado. Instale a 
 
 O endereço de download é o mesmo da versão anterior.
 
-SHA-256 do APK `93e4412a06fda8ba5581aed93963593841cae8de6b61d0d1646968b55f9dcf3b`
+SHA-256 do APK `4cdc35213497cf4d3e28fe4d4532393e2221281ed03f4cf2b022e4913a7e070e`

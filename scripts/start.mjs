@@ -18,8 +18,9 @@ function start() {
   child.on('exit',code => {
     if (!closing && (code === 75 || reloading)) { reloading = false; start() }
     else {
+      const exitCode = closing ? 0 : code ?? 1
       close()
-      process.exitCode = !code || closing ? code ?? 0 : code
+      process.exitCode = exitCode
     }
   })
 }

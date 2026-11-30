@@ -11,6 +11,7 @@ import { playerTexture, worldTextures } from './art.js'
 import { interpolate, SnapshotBuffer } from './interpolation.js'
 import { Network } from './net.js'
 import { Prediction } from './prediction.js'
+import { volumes } from './ui/splash.js'
 import { effect } from './ui/audio.js'
 import { GameUI } from './ui/game-ui.js'
 import { applySeason, theme } from './ui/theme.js'
@@ -104,8 +105,18 @@ export class WorldScene extends Phaser.Scene {
     this.menu = new GameMenu(name => this.ui?.whisper(name))
     document.getElementById('game-menu')?.addEventListener('click',this.menu.open)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.ui?.dispose())
-    void request('/api/game', profileView, { kind: 'profile' }).then(profile => {
-      if (profile.options) { applyPreferences(profile.options); this.names = profile.options.names }
+    void request('/api/game', profileView, { kind: 'profile' }).then(async profile => {
+      if (!profile.options) return
+      const pending = sessionStorage.getItem('terralume.volumeChanged') === 'yes'
+      if (pending || !profile.optionsStored) {
+        const options = { ...profile.options, music: Math.round(volumes.music*100), sound: Math.round(volumes.sound*100) }
+        if (pending || options.music !== profile.options.music || options.sound !== profile.options.sound) {
+          await request('/api/game', profileView, { kind:'profileOptions', options })
+          sessionStorage.removeItem('terralume.volumeChanged')
+        }
+        applyPreferences(options)
+      } else applyPreferences(profile.options)
+      this.names = profile.options.names
     }).catch(() => undefined)
     window.addEventListener('terralume:preferences', this.refreshPreferences)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('terralume:preferences', this.refreshPreferences))

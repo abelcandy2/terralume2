@@ -3,3 +3,8 @@ dist/
 data/
 test-results/
 playwright-report/
+.env
+.env.*
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

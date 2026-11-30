@@ -1,5 +1,18 @@
 {
-  "chatFilter": ["merda", "porra", "caralho", "puta", "viado"],
+  "chatFilter": [
+    "merda",
+    "porra",
+    "caralho",
+    "puta",
+    "viado"
+  ],
   "chatRadius": 384,
-  "allowedOrigins": ["*"]
+  "allowedOrigins": [
+    "*"
+  ],
+  "game": {
+    "pvp_enabled": true,
+    "season": "christmas",
+    "snow": true
+  }
 }

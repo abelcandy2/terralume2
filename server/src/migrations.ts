@@ -63,6 +63,11 @@ const migrations = [
   CREATE TABLE moderation (character_id INTEGER PRIMARY KEY, muted INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE runtime_config (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL);
   `,
+  `
+  ALTER TABLE characters ADD COLUMN name_key TEXT;
+  UPDATE characters SET name_key=lower(nome) WHERE lower(nome)<>'player';
+  CREATE UNIQUE INDEX characters_name_key ON characters(name_key) WHERE name_key IS NOT NULL;
+  `,
 ]
 
 export function migrate(db: Database.Database) {

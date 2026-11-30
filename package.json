@@ -1,6 +1,6 @@
 {
   "name": "terralume-online-classic",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,9 +15,10 @@
     "dev": "node scripts/dev.mjs",
     "start": "node scripts/start.mjs",
     "test": "vitest run",
-    "test:keyboard": "playwright test",
+    "test:keyboard": "playwright test keyboard.spec.ts",
     "build": "tsc --noEmit && vite build client && tsc -p tsconfig.server.json",
-    "splash": "node scripts/splash.mjs"
+    "splash": "node scripts/splash.mjs",
+    "test:ui": "playwright test"
   },
   "dependencies": {
     "@fontsource/crimson-text": "^5.2.0",

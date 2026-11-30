@@ -109,6 +109,7 @@ export async function identify(back?: () => void) {
         }
         if ('token' in result) {
           localStorage.setItem(TOKEN_KEY, result.token)
+          sessionStorage.setItem('terralume.enter','yes')
           location.reload()
         }
       }

@@ -136,3 +136,4 @@ kbd { font: inherit; padding: 0 3px; margin-left: 4px; border: 1px solid #897758
 .admin-form textarea { width: min(600px,80vw); }
 .admin-output { font-family: var(--font); white-space: pre-wrap; overflow-wrap: anywhere; }
 [data-season=christmas] .game-brand { border-color: var(--festAccent); }
+.admin-chat { color: var(--red); }

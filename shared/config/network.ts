@@ -1,0 +1,4 @@
+export const MESSAGE_WINDOW_MS = 1000
+export const MAX_MESSAGES_PER_WINDOW = 90
+export const INVALID_WINDOW_MS = 10_000
+export const MAX_INVALID_PER_WINDOW = 8

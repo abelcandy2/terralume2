@@ -1,6 +1,6 @@
 export const GAME_NAME = 'Vilarejo Terralume'
 export const GAME_SUBTITLE = 'Online Classic'
-export const VERSION = '0.1.0'
+export const VERSION = '0.2.0'
 export const TILE = 32
 export const MAP_PATH = '/assets/vilarejo.json'
 export const MOVE_SPEED = 144

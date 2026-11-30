@@ -1,3 +1,4 @@
+import { KEYBINDS } from '../config/keybinds.js'
 import { alignmentColor } from '../../../shared/config/alignment.js'
 import { ITEMS } from '../../../shared/config/items.js'
 import { inventoryView } from '../../../shared/features.js'
@@ -14,7 +15,6 @@ export const element = <K extends keyof HTMLElementTagNameMap>(tag: K, value = '
   return node
 }
 export function applyPreferences(options: NonNullable<ProfileView['options']>) {
-  window.dispatchEvent(new Event('terralume:preferences'))
   volumes.music = options.music / 100
   volumes.sound = options.sound / 100
   document.documentElement.style.setProperty('--control-scale', String(options.controls / 100))
@@ -57,9 +57,12 @@ interface ProfileLinks {
 }
 
 export async function openProfile(id?: number, links: ProfileLinks = {}, back?: () => void) {
-  const { body } = show('Perfil', back)
+  const { panel, body } = show('Perfil', back)
   body.textContent = 'Carregando…'
-  try { render(await cmd({ kind: 'profile', id }), 0, links, back) }
+  try {
+    const profile = await cmd({ kind: 'profile', id })
+    if (panel.open && body.isConnected) render(profile, 0, links, back)
+  }
   catch (error) { body.textContent = message(error) }
 }
 
@@ -69,9 +72,9 @@ function render(profile: ProfileView, index: number, links: ProfileLinks, back?:
   title.prepend(avatar(profile, 'down', true), element('span', profile.online ? '● ' : '○ ', profile.online ? 'profile-online' : 'profile-offline'))
   if (profile.owner) title.append(' [ADM]')
   panel.onkeydown = event => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    if (event.code !== KEYBINDS.profilePrev && event.code !== KEYBINDS.profileNext) return
     event.preventDefault()
-    redraw(index + (event.key === 'ArrowRight' ? 1 : -1))
+    redraw(index + (event.code === KEYBINDS.profileNext ? 1 : -1))
   }
   let start = 0
   body.ontouchstart = event => { start = event.changedTouches[0]?.clientX ?? 0 }
@@ -147,9 +150,15 @@ function editProfile(profile: ProfileView, tab: number, links: ProfileLinks, bac
   const save = (command: ProfileCommand) => {
     status.textContent = 'Salvando…'
     void cmd(command).then(result => {
-      if (result.options) applyPreferences(result.options)
+      if (result.options) {
+        applyPreferences(result.options)
+        window.dispatchEvent(new Event('terralume:preferences'))
+      }
       editProfile(result, tab, links, back)
-    }).catch(error => { status.textContent = message(error) })
+    }).catch(error => {
+      if (status.isConnected) status.textContent = message(error)
+      else panel.querySelector('.feature-body')?.append(element('p',message(error),'feature-error'))
+    })
   }
   if (tab === 0) {
     body.append(element('p','Esses dados estão salvos no servidor'), button('Apagar Dados', () => {

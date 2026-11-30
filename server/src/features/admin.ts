@@ -1,3 +1,4 @@
+import { SPAWN } from '../../../shared/config/index.js'
 import { DEFAULT_RUNTIME, runtimeSchema, type Runtime } from '../../../shared/config/game.js'
 import { MONSTER_HEARTS } from '../../../shared/config/farm.js'
 import { normalizeEmail, type Auth } from '../auth/email.js'
@@ -21,6 +22,8 @@ interface Dependencies {
   saveAll: () => void
   serverAction: (kind: 'shutdown' | 'restart', seconds: number) => void
 }
+export class AdminAccessError extends Error {}
+
 const success = { ok: true } as const
 
 export function createAdmin(d: Dependencies) {
@@ -31,8 +34,8 @@ export function createAdmin(d: Dependencies) {
   }
   function owner(token: string | undefined, ip: string, unlocked: boolean) {
     const account = d.auth.accountByToken(token)
-    if (!token || !account?.email || d.auth.role(account) !== 'owner' || normalizeEmail(d.ownerEmail) !== account.email || d.auth.banned(account.id,ip)) throw new Error('Acesso restrito ao dono.')
-    if (unlocked && !d.auth.adminUnlocked(token)) throw new Error('Confirme um novo código para abrir o painel.')
+    if (!token || !account?.email || d.auth.role(account) !== 'owner' || normalizeEmail(d.ownerEmail) !== account.email || d.auth.banned(account.id,ip)) throw new AdminAccessError('Acesso restrito ao dono.')
+    if (unlocked && !d.auth.adminUnlocked(token)) throw new AdminAccessError('Confirme um novo código para abrir o painel.')
     return { ...account, email: account.email }
   }
   const active = (id: number) => {
@@ -112,6 +115,7 @@ export function createAdmin(d: Dependencies) {
         const admin = active(id)
         if (command.mode === 'speed') admin.speed = command.enabled ? command.speed ?? 1.5 : undefined
         else admin[command.mode] = command.enabled
+        if (command.mode === 'noclip' && !admin.noclip && overlapsMap(admin.x,admin.y,d.world.map,8)) applyPosition(admin,SPAWN)
         return { invisible:!!admin.invisible, god:!!admin.god, noclip:!!admin.noclip, speed:admin.speed ?? 1 }
       }
       case 'config': return d.getRules()

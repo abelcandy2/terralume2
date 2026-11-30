@@ -85,7 +85,7 @@ async function play() {
   net = network
   let interrupted: string | undefined
   network.onClosed = event => {
-    interrupted = event.code === 4000 ? 'Convidado aberto em outra aba.' : 'Conexão com o servidor perdida.'
+    interrupted = [4000,4001,4003,1008].includes(event.code) && event.reason ? event.reason : 'Conexão com o servidor perdida.'
     if (connected) presentError(interrupted)
   }
   try {
@@ -117,3 +117,9 @@ window.addEventListener('pageshow', event => {
   if (event.persisted && entered) presentError('Conexão pausada. Entre de novo para continuar.')
 })
 byId('identify').onclick = () => { void import('./ui/account.js').then(({ identify }) => identify()) }
+
+if (sessionStorage.getItem('terralume.enter') === 'yes') {
+  sessionStorage.removeItem('terralume.enter')
+  void play()
+  window.addEventListener('pointerdown',unlockAudio,{ once:true })
+}

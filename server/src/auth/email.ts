@@ -45,20 +45,31 @@ export function createAuth(store: Store, ownerEmail: string, mail: Mailer, clock
     )`).get(digest(token), clock(), token)
   }
 
+  const registerToken = (id: number, token: string) => {
+    db.prepare('INSERT INTO sessions(hash,account_id,expires) VALUES(?,?,?)').run(digest(token),id,clock()+SESSION_MS)
+  }
   function gameLogin(token: string | undefined, ip: string) {
     const account = accountByToken(token)
     if (banned(account?.id, ip)) throw new Error('Acesso suspenso.')
     if (account && token) {
       const original = db.prepare<[number], { token: string }>('SELECT token FROM accounts WHERE id=?').get(account.id)
       const character = original && store.getCharacter(original.token)
-      if (character) return { token, character, account }
+      if (character) {
+        if (original.token === token && !account.verified) db.transaction(() => {
+          db.prepare('UPDATE accounts SET token=? WHERE id=?').run(randomBytes(32).toString('hex'),account.id)
+          registerToken(account.id,token)
+        })()
+        return { token, character, account }
+      }
     }
     const fresh = randomBytes(32).toString('hex')
     store.createGuest(fresh, clock())
     const character = store.getCharacter(fresh)
     const created = accountByToken(fresh)
     if (!character || !created) throw new Error('Não foi possível criar convidado.')
-    return { token: fresh, character, account: created }
+    const guestToken = randomBytes(32).toString('hex')
+    registerToken(created.id,guestToken)
+    return { token:guestToken, character, account:created }
   }
 
   async function request(email: string, ip: string, guest: Account | undefined, purpose: Purpose = 'identify') {
@@ -105,11 +116,17 @@ export function createAuth(store: Store, ownerEmail: string, mail: Mailer, clock
       let account = existing ?? guest
       if (!existing && (!account || account.verified)) account = gameLogin(undefined, ip).account
       if (!account) throw new Error('Conta indisponível.')
-      if (guest && !guest.verified && guest.id !== account.id) db.prepare('UPDATE accounts SET retired=1 WHERE id=?').run(guest.id)
+      if (guest && !guest.verified) {
+        db.prepare('DELETE FROM sessions WHERE account_id=?').run(guest.id)
+        if (guest.id !== account.id) {
+          db.prepare('UPDATE accounts SET retired=1 WHERE id=?').run(guest.id)
+          db.prepare("UPDATE characters SET nome='player',name_key=NULL WHERE account_id=?").run(guest.id)
+        }
+      }
       if (!existing) db.prepare('UPDATE accounts SET token=?, email=?, verified=1 WHERE id=?').run(randomBytes(32).toString('hex'), row.email, account.id)
       const next = randomBytes(32).toString('hex')
       db.prepare('UPDATE accounts SET role=? WHERE id=?').run(role({ ...account, email: row.email, verified: 1 }), account.id)
-      db.prepare('INSERT INTO sessions(hash,account_id,expires) VALUES(?,?,?)').run(digest(next), account.id, clock() + SESSION_MS)
+      registerToken(account.id,next)
       db.prepare('UPDATE login_codes SET used=1 WHERE id=?').run(id)
       return { token: next, characterId: account.characterId, previousId: guest?.characterId } as const
     })()

@@ -80,7 +80,7 @@ export class GameMenu {
 
   private help = () => {
     const { body } = show('Ajuda',this.open)
-    const labels: Record<keyof typeof KEYBINDS,string> = { up:'Cima',down:'Baixo',left:'Esquerda',right:'Direita',sword:'Espada',glove:'Luva',chat:'Chat',send:'Enviar',close:'Fechar',debug:'Debug',slot1:'Item 1',slot2:'Item 2' }
+    const labels: Record<keyof typeof KEYBINDS,string> = { up:'Cima',down:'Baixo',left:'Esquerda',right:'Direita',sword:'Espada',glove:'Luva',chat:'Chat',send:'Enviar',close:'Fechar',debug:'Debug',slot1:'Item 1',slot2:'Item 2',profilePrev:'Página anterior',profileNext:'Próxima página' }
     const list = element('dl','','profile-data')
     for (const key of Object.keys(KEYBINDS) as (keyof typeof KEYBINDS)[]) {
       const keys = [KEYBINDS[key]].flat().map(code => code.replace(/^(Key|Digit|Arrow)/,''))

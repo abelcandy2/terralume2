@@ -4,7 +4,7 @@ import { DEFAULT_PREFERENCES, colors, cosmetics, preferences, type ProfileComman
 import type { Store } from '../db.js'
 import type { Session } from '../session.js'
 
-type ProfileRow = Omit<ProfileView, 'own' | 'owner' | 'online' | 'stats' | 'awards' | 'cosmetics' | 'colors' | 'options'> & {
+type ProfileRow = Omit<ProfileView, 'own' | 'owner' | 'online' | 'stats' | 'awards' | 'cosmetics' | 'colors' | 'options' | 'optionsStored'> & {
   renamed: number; storedColors: string; email: string | null; accountId: number
 }
 const noCosmetics = Object.fromEntries(COSMETICS.map(key => [key, 0])) as ProfileView['cosmetics']
@@ -20,10 +20,17 @@ export function createProfiles(store: Store, active: Map<number, Session>, owner
   `)
   const options = (accountId: number) => retrieve(db.prepare<[number], { options: string }>('SELECT options FROM player_settings WHERE account_id=?').get(accountId)?.options, DEFAULT_PREFERENCES)
   const findName = (name: string) => {
-    if (name.toLowerCase() === 'player') return
-    return db.prepare<[string], { id: number; name: string }>('SELECT c.id,c.nome AS name FROM characters c JOIN accounts a ON a.id=c.account_id WHERE c.nome=? COLLATE NOCASE AND a.retired=0').get(name)
+    if (fold(name) === 'player') return
+    return db.prepare<[string], { id: number; name: string }>('SELECT c.id,c.nome AS name FROM characters c JOIN accounts a ON a.id=c.account_id WHERE c.name_key=? AND a.retired=0').get(fold(name))
   }
-  const appearance = (id: number) => cosmetics.parse(retrieve(db.prepare<[number], { cosmetics: string }>('SELECT cosmetics FROM character_appearance WHERE character_id=?').get(id)?.cosmetics, noCosmetics))
+  const appearance = (id: number) => {
+    const look = cosmetics.parse(retrieve(db.prepare<[number], { cosmetics: string }>('SELECT cosmetics FROM character_appearance WHERE character_id=?').get(id)?.cosmetics, noCosmetics))
+    if ((look.Hat === 4 || look.Accessory === 4) && !vip(id)) {
+      if (look.Hat === 4) look.Hat = 0
+      if (look.Accessory === 4) look.Accessory = 0
+    }
+    return look
+  }
   const vip = (id: number, now = Date.now()) => db.prepare<[number, number], { expires: number }>('SELECT expires FROM vip WHERE character_id=? AND expires>?').get(id, now)?.expires ?? null
 
   function view(viewer: number, id: number): ProfileView {
@@ -45,6 +52,7 @@ export function createProfiles(store: Store, active: Map<number, Session>, owner
       stats, awards: db.prepare<[number], ProfileView['awards'][number]>('SELECT metric,period_key,position,tipo FROM awards WHERE character_id=? ORDER BY period_key DESC,position').all(id),
       cosmetics: appearance(id), colors: colors.parse(live?.colors ?? retrieve(data.storedColors, COLORS)),
       options: own ? settings : undefined,
+      optionsStored: own ? Boolean(db.prepare('SELECT 1 FROM player_settings WHERE account_id=?').get(data.accountId)) : undefined,
     }
   }
 
@@ -56,7 +64,7 @@ export function createProfiles(store: Store, active: Map<number, Session>, owner
     if (command.kind === 'profileInfo') {
       const input = command.info
       const name = fold(input.name) === 'player' ? 'player' : input.name
-      if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw new Error('Use de 3 a 16 letras sem acento, números ou sublinhado.')
+      if (!/^[\p{L}\p{N}_]{3,16}$/u.test(name)) throw new Error('Use de 3 a 16 letras, números ou sublinhado.')
       const changed = name !== data.name
       if (changed && data.renamed && now - data.renamed < NAME_COOLDOWN_MS) throw new Error('Aguarde 30 segundos para trocar o nome.')
       const banned = badWords().map(fold)
@@ -65,11 +73,11 @@ export function createProfiles(store: Store, active: Map<number, Session>, owner
       if (duplicate && duplicate.id !== id) throw new Error('Nome já está em uso.')
       try { new Intl.DateTimeFormat('pt-BR', { timeZone: input.timezone }) } catch { throw new Error('Fuso horário inválido.') }
       if (input.birthday && input.birthday > new Date(now).toISOString().slice(0, 10)) throw new Error('Aniversário inválido.')
-      db.prepare('UPDATE characters SET nome=?,country=?,language=?,timezone=?,gender=?,birthday=?,bio=?,renamed=? WHERE id=?')
-        .run(name, input.country, input.language, input.timezone, input.gender, input.birthday, input.bio, changed ? now : data.renamed, id)
+      db.prepare('UPDATE characters SET nome=?,name_key=?,country=?,language=?,timezone=?,gender=?,birthday=?,bio=?,renamed=? WHERE id=?')
+        .run(name, name === 'player' ? null : fold(name), input.country, input.language, input.timezone, input.gender, input.birthday, input.bio, changed ? now : data.renamed, id)
       if (live) live.name = name
     } else if (command.kind === 'profileReset') {
-      db.prepare("UPDATE characters SET nome='player',renamed=? WHERE id=?").run(now, id)
+      db.prepare("UPDATE characters SET nome='player',name_key=NULL,renamed=? WHERE id=?").run(now, id)
       if (live) live.name = 'player'
     } else if (command.kind === 'profileOptions') {
       const newOptions = preferences.parse(command.options)

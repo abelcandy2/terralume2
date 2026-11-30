@@ -61,7 +61,10 @@ export function bootSplash() {
       Object.assign(input, { type: 'range', min: '0', max: '1', step: '.05', value: String(volumes[key]) })
       input.oninput = () => {
         volumes[key] = Number(input.value)
-        try { localStorage.setItem(`terralume.${key}`, input.value) } catch { /* armazenamento opcional */ }
+        try {
+          localStorage.setItem(`terralume.${key}`, input.value)
+          sessionStorage.setItem('terralume.volumeChanged','yes')
+        } catch { /* armazenamento opcional */ }
       }
       label.append(input)
       content.append(label)
@@ -70,7 +73,7 @@ export function bootSplash() {
   }
   window.addEventListener('contextmenu', event => event.preventDefault())
   window.addEventListener('wheel', event => {
-    const scrollChat = event.target instanceof Element && event.target.closest('#chat-log')
+    const scrollChat = event.target instanceof Element && event.target.closest('#chat-log, .feature-body')
     if (event.ctrlKey || !scrollChat) event.preventDefault()
   }, { passive: false })
   window.addEventListener('gesturestart', event => event.preventDefault(), { passive: false })

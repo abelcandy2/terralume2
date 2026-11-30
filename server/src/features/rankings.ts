@@ -30,7 +30,7 @@ export function createRankings({ db }: Store, config: () => Runtime, clock = Dat
     WHERE s.metric=? AND s.period_type=? AND s.period_key=? AND s.value>0 AND a.retired=0
       AND NOT EXISTS (SELECT 1 FROM bans b WHERE b.account_id=a.id AND b.expires>?)
   `
-  const top = db.prepare<[Metric,Period,string,number], Row>(`${scoreboard} LIMIT 50`)
+  const top = db.prepare<[Metric,Period,string,number], Row>(`${scoreboard} ORDER BY position LIMIT 50`)
   const isBanned = db.prepare<[number,number]>('SELECT 1 FROM bans b JOIN characters c ON c.account_id=b.account_id WHERE c.id=? AND b.expires>?')
   const award = db.prepare('INSERT OR IGNORE INTO awards(character_id,metric,period_key,position,tipo) VALUES(?,?,?,?,?)')
   const pending = db.prepare<[string], { metric:Metric; period_key:string }>(`

@@ -181,18 +181,28 @@ export class GameUI {
     input.focus()
   }
 
-  log(message: string, vip = false) {
+  private appendChat(row: HTMLDivElement) {
     const log = byId('chat-log')
-    const row = document.createElement('div')
-    row.textContent = message
-    if (vip) row.className = 'vip-chat'
     log.append(row)
     if (log.children.length > 35) log.firstElementChild?.remove()
     log.scrollTop = log.scrollHeight
   }
 
+  log(message: string) {
+    const row = document.createElement('div')
+    row.textContent = message
+    this.appendChat(row)
+  }
+
   chatLine(msg: Chat) {
-    this.log(msg.private ? `Privado · ${msg.from} → ${msg.to}: ${msg.text}` : `${msg.from}: ${msg.text}`, msg.vip)
+    const row = document.createElement('div')
+    const sender = document.createElement('strong')
+    sender.textContent = msg.owner ? `[ADM] ${msg.from}` : msg.vip ? `★ ${msg.from}` : msg.from
+    if (msg.owner) sender.className = 'admin-chat'
+    else if (msg.vip) sender.className = 'vip-chat'
+    if (msg.private) row.append('Privado · ')
+    row.append(sender, msg.private ? ` → ${msg.to}: ${msg.text}` : `: ${msg.text}`)
+    this.appendChat(row)
   }
 
   updateHud(you: SelfView, online: number, ping: number | undefined) {

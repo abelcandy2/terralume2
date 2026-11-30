@@ -94,3 +94,49 @@ A luva levanta uma caixa à frente e, na próxima ação, empurra a caixa para a
 O servidor ignora e registra mensagens malformadas, descarta sequências já processadas e limita o tempo simulado acumulado pelo relógio do servidor. O cliente prevê o movimento no frame atual, acumula a duração entre envios e reaplica comandos pendentes após cada snapshot. O deslocamento visual por correção pequena decai progressivamente e correções acima de 64 px são imediatas. Entidades remotas usam interpolação com 100 ms de atraso.
 
 Quem tocar um gralat ativo primeiro recebe o crédito. Cada corte tem chance de 50% de soltar um item, que vale 1, 5 ou 10, com probabilidades de 70%, 25% e 5% entre os drops. Monstros soltam um item de valor uniforme entre 5 e 15. O saldo e o lançamento de auditoria são atualizados na mesma transação SQLite.
+
+## Etapa 2 · Versão 0.2.0
+
+A versão mantém o cliente Phaser, o servidor Node/WS e o SQLite da Etapa 1. As janelas de conta, perfil, inventário, social e admin usam DOM sobre o canvas. O tema padrão é natalino, com neve que o dono pode desligar ao vivo. A dependência adicional `nodemailer` atende ao envio SMTP e `@types/nodemailer` fornece as definições TypeScript.
+
+### Ambiente
+
+| Variável | Uso |
+| --- | --- |
+| `OWNER_EMAIL` | E-mail da conta que pode administrar. É comparado no servidor após verificação. |
+| `SMTP_HOST`, `SMTP_PORT` | Host e porta do SMTP. O padrão é 587 com STARTTLS, ou TLS direto na porta 465. |
+| `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Credenciais SMTP e remetente. |
+| `TZ` | Fuso dos placares. O padrão é `America/Sao_Paulo`. |
+| `SETTINGS_PATH` | JSON de configurações locais. A chave `game` aceita os campos de `shared/config/game.ts`. |
+| `DB_PATH` | Arquivo SQLite. Use um arquivo separado para ensaiar ações de moderação e desligamento. |
+
+Sem SMTP, o servidor de desenvolvimento imprime os códigos no terminal. Restrinja esse terminal a quem executa o servidor. Para partidas fora da rede de teste, configure SMTP com TLS e HTTPS para a aplicação.
+
+A configuração de jogo é validada e recarregada no processo atual. Os valores gravados pelo painel permanecem no SQLite e têm precedência sobre o JSON. Use **Configurações → Ler configuração atual** como ponto de partida para editar valores. **Aplicar tema sazonal** muda o tema e a neve para todos os clientes. **Recarregar** aplica a configuração do arquivo e as opções persistidas. SIGHUP dispara a mesma leitura. No modo dev, alterações nos módulos TypeScript reiniciam automaticamente o servidor. O comando `npm start` mantém um supervisor para reinícios programados.
+
+### Como testar os marcos 5 a 13
+
+| Marco | No navegador | Automatizado |
+| --- | --- | --- |
+| 5 · Conta | Entre como convidado. Abra Identificar, digite o e-mail e use o código do terminal em dev. Confira personagem e saldo. Em outro convidado, tente entrar no mesmo e-mail para ver o aviso de troca. Use Sair no fluxo Identificar. | `npm test -- account migrations` |
+| 6 · Perfil | Clique uma vez no próprio personagem. Use ←/→, toque no indicador ou deslize para mudar de página. Edite nome, bio, privacidade, cosméticos e cores. Em outra sessão, clique uma vez e depois faça um toque duplo no mesmo jogador para conferir o modo de leitura. | `npm test -- profile` e `npm run test:ui -- stage2` |
+| 7 · Inventário | No perfil, abra um slot. Equipe o item do outro slot e veja a troca. Use 1/2 no teclado ou os botões de toque. Largue um item e recupere com A. | `npm test -- items` |
+| 8 · PvP | Em dois convidados, use espada, bomba e arco para reduzir corações. Ao derrotar alguém, confira contadores e o retorno com três segundos de proteção. Deixe o atacante 60 s sem golpear para ver a recuperação do alignment. | `npm test -- alignment items farm` |
+| 9 · Social | Em dois navegadores, dê nomes distintos, busque o outro em Amigos e aceite o pedido. Feche um navegador, envie `/w Nome mensagem` pelo outro e reabra para conferir o selo e o histórico. Abra Notícias e marque uma como lida. Confira Feedback, VIP e Ajuda. | `npm test -- social websocket` |
+| 10 · Ranking | Em dois aparelhos, derrote um jogador e um monstro. Abra Pontuações e compare os dois rankings nos três períodos. O teste automatizado simula o fechamento mensal e a posição fora do top 50. | `npm test -- rankings` |
+| 11 · Mapa | Abra Mapa nos dois aparelhos. Desligue **Aparecer no mapa** em um perfil. O ponto some para o outro em até dois segundos e continua visível para o dono. | `npm test -- world-map` |
+| 12 · Admin | Configure `OWNER_EMAIL`, identifique o dono, entre no mundo e abra **Menu → Admin**. Confirme um novo código. Troque o tema, consulte Logs e teste moderação com uma conta descartável e banco separado. Confira que um jogador comum não recebe o painel. | `npm test -- admin` |
+| 13 · Acabamento | Em landscape, use joystick e itens com dedos separados. Alterne rapidamente entre janelas, faça toque duplo e acompanhe FPS no debug com neve ligada. | `npm test -- traffic`, `npm run test:ui` e `npm run build` |
+
+A suíte de interface completa usa Chromium. `npm run test:keyboard` executa somente os casos do teclado da Etapa 1. `npm run test:ui` executa teclado e interface da Etapa 2.
+
+### Persistência, protocolo e regras
+
+- As migrações SQLite são transacionais, numeradas por `PRAGMA user_version` e reaplicadas automaticamente ao abrir a versão antiga. Códigos são armazenados como HMAC, sessões autenticadas como hashes e o token antigo do convidado é migrado no primeiro login.
+- `accounts`, `login_codes`, `sessions`, `characters`, `character_appearance`, `player_settings`, `character_stats`, `inventory_items` e `equipped_slots` guardam conta, perfil, preferências e itens. Inventário e preferências são gravados imediatamente. O relógio do servidor continua salvando a posição a cada 60 s.
+- `friendships`, `friend_requests`, `private_messages`, `news`, `news_reads`, `feedback` e `vip` guardam os dados sociais. O nome genérico `player` fica fora da busca e do endereçamento por nome. O comando legado `/w player#ID` continua disponível para convidados online da Etapa 1.
+- `ranking_scores`, `ranking_kills`, `ranking_months` e `awards` controlam períodos, deduplicação de abates e troféus. A semana é ISO, de segunda a domingo. Em empate, os IDs dos personagens definem a ordem.
+- `admin_logs`, `bans`, `moderation` e `runtime_config` guardam auditoria, moderação e configuração. Ações privilegiadas exigem conta de dono e confirmação recente por e-mail. O HTML dos controles é servido sob essa autorização. Ajustes de gralats usam a mesma função transacional da Etapa 1 com o motivo `admin_adjustment`.
+- Novos endpoints: `/api/account/{me,code,verify,logout}` para identificação, `POST /api/game` com comandos JSON discriminados por `kind`, e `/api/admin/{code,verify,ui,action}` para o dono. Use `Authorization: Bearer <token>`. Esquemas de jogo ficam em `shared/features.ts`, `shared/social.ts` e `shared/rankings.ts`. A validação do painel fica no servidor.
+- O WebSocket mantém o protocolo anterior e acrescenta `useSlot`, `notice` e metadados de aparência, mundo e tema nos snapshots. O dono pode conceder VIP, que altera apenas aparência. O Menu mostra Loja e Guildas como futuras e Casas desativada. A regra futura da guilda está em `shared/config/guild.ts`.
+- Atalhos novos em `client/src/config/keybinds.ts`: `1`/`2` para itens e setas esquerda/direita para páginas de perfil. O painel bloqueia a entrada de movimento enquanto está aberto.

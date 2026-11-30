@@ -50,10 +50,10 @@ export function createSocial({ db }: Store, live: Map<number, Session>, profiles
           `).all(id).map(row => markOnline(row,id)),
         }
       case 'search': {
-        const query = command.text.replace(/[\\%_]/g, '\\$&')
+        const query = fold(command.text).replace(/[\\%_]/g, '\\$&')
         const rows = db.prepare<[number,string,number,number], Identity>(`
           SELECT c.id,c.nome AS name FROM characters c JOIN accounts a ON a.id=c.account_id
-          WHERE c.id<>? AND lower(c.nome)<>'player' AND a.retired=0 AND c.nome LIKE ? ESCAPE '\\'
+          WHERE c.id<>? AND c.name_key IS NOT NULL AND a.retired=0 AND c.name_key LIKE ? ESCAPE '\\'
           ORDER BY c.nome COLLATE NOCASE,c.id LIMIT ? OFFSET ?
         `).all(id,`%${query}%`,SEARCH_PAGE + 1,command.page * SEARCH_PAGE)
         return { players: rows.slice(0,SEARCH_PAGE).map(row => markOnline(row,id)), more: rows.length > SEARCH_PAGE }

@@ -3,6 +3,8 @@ export const KEYBINDS = {
   down: ['ArrowDown', 'KeyK'],
   left: ['ArrowLeft', 'KeyJ'],
   right: ['ArrowRight', 'KeyL'],
+  profilePrev: 'ArrowLeft',
+  profileNext: 'ArrowRight',
   slot1: 'Digit1',
   slot2: 'Digit2',
   sword: 'KeyS',

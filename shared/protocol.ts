@@ -38,7 +38,7 @@ export const fromServer = z.discriminatedUnion('type', [
     items: z.array(point.extend({ id: seq, item: itemId, kind: z.enum(['drop','bomb','arrow','blast']) })).optional(),
     season: z.enum(['christmas','none']).optional(), snow: z.boolean().optional(),
   }),
-  z.object({ type: z.literal('chat'), id: seq, from: z.string(), to: z.string().optional(), text: limitText(CHAT_LIMIT), private: z.boolean(), vip: z.boolean().optional() }),
+  z.object({ type: z.literal('chat'), id: seq, from: z.string(), to: z.string().optional(), text: limitText(CHAT_LIMIT), private: z.boolean(), vip: z.boolean().optional(), owner: z.boolean().optional() }),
   z.object({ type: z.literal('pong'), stamp: z.number() }),
   z.object({ type: z.literal('error'), message: z.string() }),
   z.object({ type: z.literal('notice'), message: z.string() }),

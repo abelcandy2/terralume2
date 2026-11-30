@@ -26,7 +26,7 @@ export const profileView = z.object({
   id: charId, own: z.boolean(), owner: z.boolean(), online: z.boolean(), name: z.string(),
   country: z.string().nullable(), gender: z.string().nullable(), birthday: z.string().nullable(),
   language: z.string(), timezone: z.string(), bio: z.string(), gralats: z.number().nullable(), time: z.number().nullable(),
-  alignment: z.number(), stats, awards: z.array(award), cosmetics, colors, options: preferences.optional(),
+  optionsStored: z.boolean().optional(), alignment: z.number(), stats, awards: z.array(award), cosmetics, colors, options: preferences.optional(),
 })
 export const ok = z.object({ ok: z.literal(true) })
 export const profileCommands = [

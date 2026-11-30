@@ -1,4 +1,5 @@
-import { createAdmin, loadRules } from './features/admin.js'
+import { ConnectionTraffic } from './connection-traffic.js'
+import { AdminAccessError, createAdmin, loadRules } from './features/admin.js'
 import { adminMarkup } from './features/admin-panel.js'
 import type { Runtime } from '../../shared/config/game.js'
 import { rankingCommand, mapCommand } from '../../shared/rankings.js'
@@ -69,7 +70,7 @@ const server = createServer((req, res) => {
   try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://local').pathname) }
   catch { res.writeHead(400).end(); return }
   if (path.startsWith('/api/account/') || path.startsWith('/api/admin/') || path === '/api/game') {
-    void accountApi(path, req, res).catch(error => json(res, 400, { error: error instanceof Error ? error.message : 'Pedido inválido.' }))
+    void accountApi(path, req, res).catch(error => json(res, error instanceof AdminAccessError ? 403 : 400, { error: error instanceof Error ? error.message : 'Pedido inválido.' }))
     return
   }
   if (path === '/status' && req.method === 'GET') {
@@ -214,6 +215,7 @@ server.on('upgrade', (req, socket, head) => {
 
 wss.on('connection', (socket, req) => {
   let session: Session | undefined
+  const traffic = new ConnectionTraffic()
   const timeout = setTimeout(() => socket.close(1008, 'Login'), 4500)
   const error = (message: string) => send(socket, { type: 'error', message })
   socket.on('pong', () => {
@@ -224,9 +226,14 @@ wss.on('connection', (socket, req) => {
   active.add(socket)
   socket.on('error', err => console.warn('WebSocket:', err.message))
   socket.on('message', (buffer, binary) => {
-    const msg = binary ? null : parseMessage(fromClient, buffer.toString())
-    if (!msg) { console.warn('Mensagem inválida ignorada de', ipFor(req)); return }
     const now = performance.now()
+    if (!traffic.accept(now)) { socket.close(1008, 'Limite de mensagens'); return }
+    const msg = binary ? null : parseMessage(fromClient, buffer.toString())
+    if (!msg) {
+      console.warn('Mensagem inválida ignorada de', ipFor(req))
+      if (traffic.malformed(now)) socket.close(1008,'Mensagens inválidas repetidas')
+      return
+    }
     if (msg.type === 'hello') {
       if (session) return
       clearTimeout(timeout)
@@ -245,7 +252,8 @@ wss.on('connection', (socket, req) => {
         if (overlapsMap(guest.character.x, guest.character.y, collisionMap)) Object.assign(guest.character, SPAWN)
         session = openSession(guest.character, now)
         session.ip = ipFor(req)
-        if (guest.account.verified) session.expiresAt = auth.expiresAt(guest.token)
+        session.expiresAt = auth.expiresAt(guest.token)
+        session.statusAt = now - 900
         session.owner = auth.role(guest.account) === 'owner'
         session.alignment = profiles.row.get(session.id)?.alignment
         session.cosmetics = profiles.appearance(session.id)
@@ -282,7 +290,7 @@ wss.on('connection', (socket, req) => {
           try {
             const { target, text } = social.whisper(session, msg.text, now, settings.chatFilter)
             const recipient = sessions.get(target.id)
-            const pm = { type: 'chat' as const, id: session.id, from: `${session.name}#${session.id}`, to: target.name.startsWith('player#') ? target.name : `${target.name}#${target.id}`, text, private: true, vip: session.vip }
+            const pm = { type: 'chat' as const, id: session.id, from: `${session.name}#${session.id}`, to: target.name.startsWith('player#') ? target.name : `${target.name}#${target.id}`, text, private: true, vip: session.vip, owner: session.owner }
             send(socket, pm)
             if (recipient) send(recipient.socket, pm)
             else send(socket, { type: 'notice', message: 'Mensagem salva para entrega quando o jogador entrar.' })
@@ -294,7 +302,7 @@ wss.on('connection', (socket, req) => {
         else {
           for (const player of routed.recipients) {
             const peer = sessions.get(player.id)
-            if (peer) send(peer.socket, { ...routed.message, vip: session.vip })
+            if (peer) send(peer.socket, { ...routed.message, vip: session.vip, owner: session.owner })
           }
         }
         break
@@ -324,7 +332,11 @@ const tick = setInterval(() => {
     }
     if (session.statusAt === undefined || now - session.statusAt >= 2000) {
       session.statusAt = now
-      session.vip = Boolean(profiles.vip(session.id))
+      const vip = Boolean(profiles.vip(session.id))
+      if (vip !== session.vip) {
+        session.vip = vip
+        session.cosmetics = profiles.appearance(session.id)
+      }
       const awards = rankings.unseen(session.id)
       if (awards.length) {
         for (const row of awards) send(socket, { type:'notice', message: `Prêmio mensal · ${row.tipo} · ${row.period_key}` })

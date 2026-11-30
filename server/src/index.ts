@@ -1,3 +1,6 @@
+import { createAuth, smtpMailer } from './auth/email.js'
+import { bearer, json, readJson } from './api-http.js'
+import { codeRequest, codeVerify } from '../../shared/account.js'
 import { createServer, type IncomingMessage } from 'node:http'
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
@@ -6,7 +9,7 @@ import { MAP_PATH, SAVE_MS, SNAPSHOT_MS, SPAWN, VERSION } from '../../shared/con
 import { readMap } from '../../shared/map.js'
 import { overlapsMap } from '../../shared/movement.js'
 import { fromClient, parseMessage, type ServerMessage } from '../../shared/protocol.js'
-import { ConnectionLimit, getGuest } from './auth/guest.js'
+import { ConnectionLimit } from './auth/guest.js'
 import { routeChat } from './chat.js'
 import { createStore } from './db.js'
 import { applyInput, openSession, selfView, type Session } from './session.js'
@@ -16,6 +19,7 @@ import { World } from './world.js'
 const port = Number(process.env.PORT ?? 3001)
 const { collisionMap, grass } = readMap(JSON.parse(readFileSync(resolve('client/public', '.' + MAP_PATH), 'utf8')))
 const store = createStore(process.env.DB_PATH ?? 'data/terralume.sqlite')
+const auth = createAuth(store, process.env.OWNER_EMAIL ?? '', smtpMailer(process.env))
 const world = new World(collisionMap, grass, store)
 let settings = readSettings(process.env.SETTINGS_PATH)
 process.on('SIGHUP', () => {
@@ -36,6 +40,10 @@ const server = createServer((req, res) => {
   let path: string
   try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://local').pathname) }
   catch { res.writeHead(400).end(); return }
+  if (path.startsWith('/api/account/')) {
+    void accountApi(path, req, res).catch(error => json(res, 400, { error: error instanceof Error ? error.message : 'Pedido inválido.' }))
+    return
+  }
   if (path === '/status' && req.method === 'GET') {
     const origin = req.headers.origin
     if (origin && originAllowed(origin)) res.setHeader('Access-Control-Allow-Origin', settings.allowedOrigins.includes('*') ? '*' : origin)
@@ -64,6 +72,38 @@ const ipFor = (req: IncomingMessage) => {
   const proxied = req.headers['x-terralume-ip']
   return devProxy && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(addr) && typeof proxied === 'string' ? proxied : addr
 }
+async function accountApi(path: string, req: IncomingMessage, res: import('node:http').ServerResponse) {
+  const origin = req.headers.origin
+  if (!originAllowed(origin)) { json(res, 403, { error: 'Origem recusada.' }); return }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', settings.allowedOrigins.includes('*') ? '*' : origin)
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS')
+    res.setHeader('Vary', 'Origin')
+  }
+  if (req.method === 'OPTIONS') { res.writeHead(204).end(); return }
+  const token = bearer(req)
+  const account = auth.accountByToken(token)
+  const ip = ipFor(req)
+  if (auth.banned(account?.id, ip)) { json(res, 403, { error: 'Acesso suspenso.' }); return }
+  if (path === '/api/account/me' && req.method === 'GET') {
+    json(res, 200, { verified: Boolean(account?.verified), owner: auth.role(account) === 'owner' })
+  } else if (path === '/api/account/code' && req.method === 'POST') {
+    const { email } = await readJson(req, codeRequest)
+    json(res, 200, await auth.request(email, ip, account))
+  } else if (path === '/api/account/verify' && req.method === 'POST') {
+    const { id, code, confirm } = await readJson(req, codeVerify)
+    const result = auth.verify(id, code, account, ip, 'identify', confirm)
+    if ('token' in result) {
+      if (result.previousId) sessions.get(result.previousId)?.socket.close(4000, 'Sessão alterada')
+      json(res, 200, { token: result.token })
+    } else json(res, 200, result)
+  } else if (path === '/api/account/logout' && req.method === 'POST' && token) {
+    auth.logout(token)
+    if (account) sessions.get(account.characterId)?.socket.close(4000, 'Sessão encerrada')
+    json(res, 200, { ok: true })
+  } else json(res, 404, { error: 'Rota indisponível.' })
+}
 server.on('upgrade', (req, socket, head) => {
   const ip = ipFor(req)
   const allowed = req.url === '/ws' && originAllowed(req.headers.origin)
@@ -91,7 +131,7 @@ wss.on('connection', (socket, req) => {
       if (session) return
       clearTimeout(timeout)
       try {
-        const guest = getGuest(store, msg.token)
+        const guest = auth.gameLogin(msg.token, ipFor(req))
         const previous = sessions.get(guest.character.id)
         if (previous) {
           store.save(previous.session)
@@ -109,7 +149,7 @@ wss.on('connection', (socket, req) => {
         send(socket, { type: 'welcome', token: guest.token, you: selfView(session, now) })
       } catch (err) {
         console.error('Login convidado:', err)
-        error('Não foi possível abrir o convidado.')
+        error(err instanceof Error ? err.message : 'Não foi possível abrir o convidado.')
         socket.close(1011)
       }
       return

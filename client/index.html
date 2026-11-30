@@ -17,7 +17,7 @@
         <div class="splash-bottom">
           <nav aria-label="Tela inicial">
             <button id="play" class="primary">Jogar</button>
-            <button disabled title="Em breve">Identificar <small>Em breve</small></button>
+            <button id="identify">Identificar</button>
             <button id="options">Opções</button>
             <button id="about">Sobre</button>
           </nav>
@@ -30,6 +30,7 @@
           <button id="retry" class="primary" hidden>Tentar de novo</button>
         </div>
       </section>
+      <dialog id="feature-dialog" class="paper feature-dialog"></dialog>
       <dialog id="dialog" class="paper">
         <div id="dialog-content"></div>
         <form method="dialog"><button>Fechar</button></form>

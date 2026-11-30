@@ -1,7 +1,7 @@
 import { fromServer, parseMessage, statusSchema, tokenSchema, type ClientMessage, type ServerMessage, type Welcome } from '../../shared/protocol.js'
 
-const TOKEN_KEY = 'terralume.guest'
-const url = (path: string) => {
+export const TOKEN_KEY = 'terralume.guest'
+export const url = (path: string) => {
   const base = import.meta.env.VITE_SERVER_HTTP || location.origin
   return new URL(path, base)
 }

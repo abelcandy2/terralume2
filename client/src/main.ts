@@ -116,3 +116,4 @@ window.addEventListener('pagehide', () => net?.close())
 window.addEventListener('pageshow', event => {
   if (event.persisted && entered) presentError('Conexão pausada. Entre de novo para continuar.')
 })
+byId('identify').onclick = () => { void import('./ui/account.js').then(({ identify }) => identify()) }

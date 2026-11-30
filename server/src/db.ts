@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3'
+import { migrate } from './migrations.js'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { COLORS, MAX_HEARTS, SPAWN } from '../../shared/config/index.js'
@@ -12,7 +13,7 @@ export interface Character {
   id: number; name: string; x: number; y: number
   gralats: number; hearts: number; colors: PlayerColors; playedMs: number
 }
-export type GralatReason = 'grass_drop' | 'monster_drop'
+export type GralatReason = 'grass_drop' | 'monster_drop' | 'guild_create' | 'admin_adjustment'
 
 export function createStore(path: string) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
@@ -38,6 +39,7 @@ export function createStore(path: string) {
     );
     CREATE INDEX IF NOT EXISTS gralat_transactions_character ON gralat_transactions(character_id, id);
   `)
+  migrate(db)
   const get = db.prepare<[string], StoredCharacter>(`
     SELECT c.* FROM characters c JOIN accounts a ON c.account_id = a.id WHERE a.token = ?
   `)

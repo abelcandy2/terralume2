@@ -1,3 +1,5 @@
+import { socialCommands } from '../../shared/social.js'
+import { createSocial } from './features/social.js'
 import { createInventory } from './features/inventory.js'
 import { createCombat } from './features/combat.js'
 import { createFieldItems } from './features/item-world.js'
@@ -44,6 +46,7 @@ process.on('SIGHUP', () => {
     console.info('Configuração de chat e origens recarregada.')
   } catch (error) { console.error('Configuração rejeitada:', error) }
 })
+const social = createSocial(store, world.players, profiles)
 const originAllowed = (origin?: string) => !origin || settings.allowedOrigins.includes('*') || settings.allowedOrigins.includes(origin)
 const devProxy = process.env.TERRALUME_DEV_PROXY === '1'
 const staticDir = resolve('client/dist')
@@ -104,7 +107,7 @@ async function accountApi(path: string, req: IncomingMessage, res: import('node:
   if (auth.banned(account?.id, ip)) { json(res, 403, { error: 'Acesso suspenso.' }); return }
   if (path === '/api/game' && req.method === 'POST') {
     if (!account) { json(res, 401, { error: 'Entre no jogo para continuar.' }); return }
-    const command = await readJson(req, z.discriminatedUnion('kind', [...profileCommands,...inventoryCommands]))
+    const command = await readJson(req, z.discriminatedUnion('kind', [...profileCommands,...inventoryCommands,...socialCommands]))
     const id = account.characterId
     if (command.kind === 'inventory') json(res, 200, inventory.view(id))
     else if (command.kind === 'equip') json(res, 200, inventory.equip(id, command.slot, command.item))
@@ -113,7 +116,9 @@ async function accountApi(path: string, req: IncomingMessage, res: import('node:
       if (!player) throw new Error('Entre no mapa para largar itens.')
       field.drop(player, command.item, command.quantity, performance.now())
       json(res, 200, inventory.view(id))
-    } else json(res, 200, profiles.run(id, command))
+    } else if (command.kind === 'profile' || command.kind === 'profileInfo' || command.kind === 'profileLook' || command.kind === 'profileOptions' || command.kind === 'profileReset') {
+      json(res, 200, profiles.run(id, command))
+    } else json(res, 200, social.run(id, command))
   } else if (path === '/api/account/me' && req.method === 'GET') {
     json(res, 200, { verified: Boolean(account?.verified), owner: auth.role(account) === 'owner' })
   } else if (path === '/api/account/code' && req.method === 'POST') {
@@ -179,6 +184,9 @@ wss.on('connection', (socket, req) => {
         world.players.set(session.id, session)
         sessions.set(session.id, { session, socket })
         send(socket, { type: 'welcome', token: guest.token, you: selfView(session, now) })
+        const pending = social.unread(session.id)
+        session.unreadPm = pending.pm
+        if (pending.pm) setTimeout(() => send(socket, { type: 'notice', message: `Você tem ${pending.pm} mensagens privadas no histórico.` }), 900)
       } catch (err) {
         console.error('Login convidado:', err)
         error(err instanceof Error ? err.message : 'Não foi possível abrir o convidado.')
@@ -200,12 +208,24 @@ wss.on('connection', (socket, req) => {
         world.action(session, msg.action, now)
         break
       case 'chat': {
+        if (social.muted(session.id)) { error('Você está mutado.'); break }
+        if (/^\s*\/w(?:\s|$)/i.test(msg.text)) {
+          try {
+            const { target, text } = social.whisper(session, msg.text, now, settings.chatFilter)
+            const recipient = sessions.get(target.id)
+            const pm = { type: 'chat' as const, id: session.id, from: `${session.name}#${session.id}`, to: target.name.startsWith('player#') ? target.name : `${target.name}#${target.id}`, text, private: true, vip: session.vip }
+            send(socket, pm)
+            if (recipient) send(recipient.socket, pm)
+            else send(socket, { type: 'notice', message: 'Mensagem salva para entrega quando o jogador entrar.' })
+          } catch (reason) { error(reason instanceof Error ? reason.message : 'Mensagem indisponível.') }
+          break
+        }
         const routed = routeChat(session, msg.text, world.players.values(), now, settings)
         if ('error' in routed) error(routed.error)
         else {
           for (const player of routed.recipients) {
             const peer = sessions.get(player.id)
-            if (peer) send(peer.socket, routed.message)
+            if (peer) send(peer.socket, { ...routed.message, vip: session.vip })
           }
         }
         break
@@ -230,6 +250,13 @@ const tick = setInterval(() => {
     if (now - session.lastSave >= SAVE_MS) {
       store.save(session)
       session.lastSave = now
+    }
+    if (session.statusAt === undefined || now - session.statusAt >= 2000) {
+      session.statusAt = now
+      session.vip = Boolean(profiles.vip(session.id))
+      const counts = social.unread(session.id)
+      if (session.unreadPm !== undefined && counts.pm > session.unreadPm) send(socket, { type: 'notice', message: 'Você tem mensagens privadas não lidas.' })
+      session.unreadPm = counts.pm
     }
     send(socket, world.snapshot(session, now))
   }

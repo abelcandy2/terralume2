@@ -24,7 +24,7 @@ export class GameUI {
   constructor(private readonly send: (msg: ClientMessage) => void, change: (vector: Vector) => void, act: (control: Control) => void) {
     this.overlay.innerHTML = `
       <div class="game-hud">
-        <div class="mobile-left"><button type="button" id="mobile-chat" aria-label="Abrir chat"><span class="speech-icon" aria-hidden="true">···</span></button><button type="button" disabled aria-label="Menu em breve" title="Em breve">☰</button></div>
+        <div class="mobile-left"><button type="button" id="mobile-chat" aria-label="Abrir chat"><span class="speech-icon" aria-hidden="true">···</span></button><button type="button" id="game-menu" aria-label="Menu">☰</button></div>
         <div class="game-brand"><span class="world-name">${GAME_NAME}</span><span id="player-handle"></span></div>
         <div class="hud-right">
           <div class="game-vitals"><span id="hearts" aria-label="Corações"></span><span class="gem-icon" aria-hidden="true"></span><span id="balance" aria-label="Gralats">0</span></div>
@@ -173,17 +173,26 @@ export class GameUI {
     this.noticeTimer = setTimeout(() => { node.hidden = true }, 3500)
   }
 
-  log(message: string) {
+  whisper(name: string) {
+    document.querySelector<HTMLDialogElement>('#feature-dialog')?.close()
+    this.openChat()
+    const input = byId<HTMLInputElement>('chat-input')
+    input.value = `/w ${name} `
+    input.focus()
+  }
+
+  log(message: string, vip = false) {
     const log = byId('chat-log')
     const row = document.createElement('div')
     row.textContent = message
+    if (vip) row.className = 'vip-chat'
     log.append(row)
     if (log.children.length > 35) log.firstElementChild?.remove()
     log.scrollTop = log.scrollHeight
   }
 
   chatLine(msg: Chat) {
-    this.log(msg.private ? `Privado · ${msg.from} → ${msg.to}: ${msg.text}` : `${msg.from}: ${msg.text}`)
+    this.log(msg.private ? `Privado · ${msg.from} → ${msg.to}: ${msg.text}` : `${msg.from}: ${msg.text}`, msg.vip)
   }
 
   updateHud(you: SelfView, online: number, ping: number | undefined) {

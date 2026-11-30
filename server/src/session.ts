@@ -6,6 +6,8 @@ import type { SelfView } from '../../shared/protocol.js'
 import type { Character } from './db.js'
 
 export interface Session extends Character {
+  statusAt?: number
+  unreadPm?: number
   lastItemAt?: number
   protectedUntil?: number
   nextAlignmentAt?: number

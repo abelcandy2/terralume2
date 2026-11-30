@@ -1,6 +1,6 @@
-import { openInventory } from './ui/inventory.js'
+import { GameMenu } from './ui/menu.js'
 import { ProfileTap } from '../../shared/profile-input.js'
-import { openProfile, applyPreferences } from './ui/profile.js'
+import { applyPreferences } from './ui/profile.js'
 import { request } from './ui/account.js'
 import { profileView } from '../../shared/features.js'
 import Phaser from 'phaser'
@@ -33,6 +33,7 @@ export class WorldScene extends Phaser.Scene {
   private names = true
   private prediction!: Prediction
   private ui?: GameUI
+  private menu?: GameMenu
   private objects!: Phaser.Tilemaps.TilemapLayer
   private you: SelfView
   private move = IDLE
@@ -95,6 +96,8 @@ export class WorldScene extends Phaser.Scene {
       this.prediction.flush()
       this.net.send({ type: 'action', action })
     })
+    this.menu = new GameMenu(name => this.ui?.whisper(name))
+    document.getElementById('game-menu')?.addEventListener('click',this.menu.open)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.ui?.dispose())
     void request('/api/game', profileView, { kind: 'profile' }).then(profile => {
       if (profile.options) { applyPreferences(profile.options); this.names = profile.options.names }
@@ -156,7 +159,7 @@ export class WorldScene extends Phaser.Scene {
     } else if (msg.type === 'pong') {
       this.ping = now - msg.stamp
       this.ui?.updateHud(this.you, this.online, this.ping)
-    } else if (msg.type === 'error') this.ui?.notice(msg.message)
+    } else if ((msg.type === 'error' || msg.type === 'notice')) this.ui?.notice(msg.message)
   }
 
   private drawAvatar(p: PlayerView, now: number) {
@@ -175,7 +178,7 @@ export class WorldScene extends Phaser.Scene {
       entity.image.setInteractive().on('pointerdown', (pointer: Phaser.Input.Pointer) => {
         const rect = this.game.canvas.getBoundingClientRect()
         if (this.profileTap.accept(p.id, p.id === this.you.id, pointer.x * rect.width / this.scale.gameSize.width,
-          pointer.y * rect.height / this.scale.gameSize.height, performance.now())) void openProfile(p.id, { inventory: (slot, back) => { void openInventory(slot, back) } })
+          pointer.y * rect.height / this.scale.gameSize.height, performance.now())) this.menu?.profile(p.id)
       })
       this.avatars.set(p.id, entity)
     }

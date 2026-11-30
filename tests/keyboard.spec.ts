@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const position = (page: Page) => page.locator('#debug').evaluate(node => ({
   x: Number(node.dataset.x), y: Number(node.dataset.y),
+  vx: Number(node.dataset.vx), vy: Number(node.dataset.vy),
 }))
 
 test('segurar ↑ e → move os dois eixos e soltar ↑ mantém →', async ({ page }) => {
@@ -12,16 +13,16 @@ test('segurar ↑ e → move os dois eixos e soltar ↑ mantém →', async ({ p
   const start = await position(page)
   await page.keyboard.down('ArrowUp')
   await page.keyboard.down('ArrowRight')
-  await expect(debug).toHaveAttribute('data-vx', '1')
-  await expect(debug).toHaveAttribute('data-vy', '-1')
   await expect.poll(async () => {
     const current = await position(page)
-    return Math.min(current.x - start.x, start.y - current.y)
-  }).toBeGreaterThan(13)
+    return current.vx === 1 && current.vy === -1
+      ? Math.min(current.x - start.x, start.y - current.y)
+      : 0
+  }, { intervals: [20, 35, 50] }).toBeGreaterThan(13)
   await page.keyboard.up('ArrowUp')
   const release = await position(page)
   await expect(debug).toHaveAttribute('data-vy', '0')
-  await expect.poll(async () => (await position(page)).x - release.x).toBeGreaterThan(10)
+  await expect.poll(async () => (await position(page)).x - release.x, { intervals: [20, 35, 50] }).toBeGreaterThan(10)
   expect(Math.abs((await position(page)).y - release.y)).toBeLessThan(8)
   await page.keyboard.up('ArrowRight')
 })

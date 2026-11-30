@@ -38,3 +38,20 @@ export const profileCommands = [
 ] as const
 export type ProfileCommand = z.infer<typeof profileCommands[number]>
 export type ProfileView = z.infer<typeof profileView>
+
+import { EQUIPPABLE, ITEM_IDS } from './config/items.js'
+export const itemId = z.enum(ITEM_IDS)
+export const equippable = z.enum(EQUIPPABLE)
+export const slotId = z.union([z.literal(1),z.literal(2)])
+export type ItemId = z.infer<typeof itemId>
+export type SlotId = z.infer<typeof slotId>
+export const inventoryView = z.object({
+  items: z.array(z.object({ item: itemId, quantity: z.number().int().nonnegative() })),
+  slots: z.array(z.object({ slot: slotId, item: equippable.nullable() })),
+})
+export type InventoryView = z.infer<typeof inventoryView>
+export const inventoryCommands = [
+  z.strictObject({ kind: z.literal('inventory') }),
+  z.strictObject({ kind: z.literal('equip'), slot: slotId, item: equippable }),
+  z.strictObject({ kind: z.literal('drop'), item: itemId, quantity: z.number().int().min(1).max(99) }),
+] as const

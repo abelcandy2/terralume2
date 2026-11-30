@@ -6,6 +6,9 @@ import type { SelfView } from '../../shared/protocol.js'
 import type { Character } from './db.js'
 
 export interface Session extends Character {
+  lastItemAt?: number
+  protectedUntil?: number
+  nextAlignmentAt?: number
   alignment?: number
   cosmetics?: ProfileView['cosmetics']
   owner?: boolean

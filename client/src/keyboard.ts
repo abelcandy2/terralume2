@@ -1,7 +1,7 @@
 import { KEYBINDS } from './config/keybinds.js'
 import { IDLE, type Direction, type Step, type Vector } from '../../shared/movement.js'
 
-type Action = 'sword' | 'glove' | 'chat' | 'debug'
+type Action = 'sword' | 'glove' | 'chat' | 'debug' | 'slot1' | 'slot2'
 const directions = ['up', 'down', 'left', 'right'] as const
 const movementCodes = new Set<string>(directions.flatMap(dir => [...KEYBINDS[dir]]))
 
@@ -37,7 +37,7 @@ export class Keyboard {
       this.pressed.add(code)
       this.order.set(code, ++this.stamp)
       this.changed()
-    } else for (const action of ['sword', 'glove', 'chat', 'debug'] as const) {
+    } else for (const action of ['sword', 'glove', 'chat', 'debug', 'slot1', 'slot2'] as const) {
       if (KEYBINDS[action] === code) {
         event.preventDefault()
         this.action(action)

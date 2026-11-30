@@ -1,5 +1,9 @@
+import { createInventory } from './features/inventory.js'
+import { createCombat } from './features/combat.js'
+import { createFieldItems } from './features/item-world.js'
+import { DEFAULT_RUNTIME } from '../../shared/config/game.js'
 import { z } from 'zod'
-import { profileCommands } from '../../shared/features.js'
+import { inventoryCommands, profileCommands } from '../../shared/features.js'
 import { createProfiles } from './features/profile.js'
 import { normalizeEmail } from './auth/email.js'
 import { createAuth, smtpMailer } from './auth/email.js'
@@ -25,6 +29,13 @@ const { collisionMap, grass } = readMap(JSON.parse(readFileSync(resolve('client/
 const store = createStore(process.env.DB_PATH ?? 'data/terralume.sqlite')
 const auth = createAuth(store, process.env.OWNER_EMAIL ?? '', smtpMailer(process.env))
 const world = new World(collisionMap, grass, store)
+let rules = { ...DEFAULT_RUNTIME, timezone: process.env.TZ || DEFAULT_RUNTIME.timezone }
+world.rules = () => rules
+const inventory = createInventory(store)
+const combat = createCombat(store, () => rules)
+const field = createFieldItems(world, inventory, combat)
+world.combat = combat
+world.field = field
 let settings = readSettings(process.env.SETTINGS_PATH)
 const profiles = createProfiles(store, world.players, normalizeEmail(process.env.OWNER_EMAIL ?? ''), () => settings.chatFilter)
 process.on('SIGHUP', () => {
@@ -93,8 +104,16 @@ async function accountApi(path: string, req: IncomingMessage, res: import('node:
   if (auth.banned(account?.id, ip)) { json(res, 403, { error: 'Acesso suspenso.' }); return }
   if (path === '/api/game' && req.method === 'POST') {
     if (!account) { json(res, 401, { error: 'Entre no jogo para continuar.' }); return }
-    const command = await readJson(req, z.discriminatedUnion('kind', profileCommands))
-    json(res, 200, profiles.run(account.characterId, command))
+    const command = await readJson(req, z.discriminatedUnion('kind', [...profileCommands,...inventoryCommands]))
+    const id = account.characterId
+    if (command.kind === 'inventory') json(res, 200, inventory.view(id))
+    else if (command.kind === 'equip') json(res, 200, inventory.equip(id, command.slot, command.item))
+    else if (command.kind === 'drop') {
+      const player = world.players.get(id)
+      if (!player) throw new Error('Entre no mapa para largar itens.')
+      field.drop(player, command.item, command.quantity, performance.now())
+      json(res, 200, inventory.view(id))
+    } else json(res, 200, profiles.run(id, command))
   } else if (path === '/api/account/me' && req.method === 'GET') {
     json(res, 200, { verified: Boolean(account?.verified), owner: auth.role(account) === 'owner' })
   } else if (path === '/api/account/code' && req.method === 'POST') {
@@ -172,6 +191,10 @@ wss.on('connection', (socket, req) => {
       case 'input':
         applyInput(session, msg, now, collisionMap)
         world.collect(session, now)
+        break
+      case 'useSlot':
+        try { field.use(session, msg.slot, now) }
+        catch (reason) { error(reason instanceof Error ? reason.message : 'Item indisponível.') }
         break
       case 'action':
         world.action(session, msg.action, now)

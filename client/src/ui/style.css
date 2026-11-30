@@ -102,3 +102,12 @@ kbd { font: inherit; padding: 0 3px; margin-left: 4px; border: 1px solid #897758
 .profile-alignment { text-shadow: 0 1px 2px var(--ink); }
 .profile-slots { display: grid; align-content: start; gap: .4rem; }
 .profile-swatch { display: block; margin: .25rem 0; background: var(--swatch); text-shadow: 0 0 4px var(--light); }
+.inventory-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .3rem; }
+.inventory-cell { min-width: 0; min-height: 56px; padding: .12rem; border: 1px solid var(--muted); border-radius: 4px; display: flex; flex-wrap: wrap; gap: .15rem; align-content: start; }
+.inventory-cell button { width: 100%; padding: .15rem; overflow-wrap: anywhere; }
+.inventory-cell.empty { background: color-mix(in srgb,var(--light) 48%,var(--paper)); }
+#game-notice { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--light); padding: .35rem .65rem; border: 1px solid var(--muted); border-radius: 4px; }
+@media (any-pointer: coarse) {
+  .actions button { width: clamp(48px,calc(56px * var(--control-scale,1)), 82px); height: clamp(48px,calc(56px * var(--control-scale,1)),82px); }
+  #joystick { width: clamp(76px,calc(104px * var(--control-scale,1)),156px); height: clamp(76px,calc(104px * var(--control-scale,1)),156px); }
+}

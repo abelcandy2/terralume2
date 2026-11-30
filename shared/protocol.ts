@@ -1,4 +1,4 @@
-import { cosmetics } from './features.js'
+import { cosmetics, itemId, slotId } from './features.js'
 import { z } from 'zod'
 import { MAX_INPUT_MS } from './config/index.js'
 
@@ -25,6 +25,7 @@ export const fromClient = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('hello'), token: tokenSchema.optional() }),
   z.strictObject({ type: z.literal('input'), seq, x: step, y: step, axis: z.enum(['x', 'y']), dtMs: z.number().min(0).max(MAX_INPUT_MS) }),
   z.strictObject({ type: z.literal('action'), action: z.enum(['sword', 'glove']) }),
+  z.strictObject({ type: z.literal('useSlot'), slot: slotId }),
   z.strictObject({ type: z.literal('chat'), text: limitText(CHAT_LIMIT) }),
   z.strictObject({ type: z.literal('ping'), stamp: z.number().nonnegative() }),
 ])
@@ -34,6 +35,8 @@ export const fromServer = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('snapshot'), time: z.number(), online: seq, you: yourPlayer, players: z.array(player),
     grass: z.array(seq), monsters: z.array(monster), gems: z.array(gem), crates: z.array(crate),
+    items: z.array(point.extend({ id: seq, item: itemId, kind: z.enum(['drop','bomb','arrow','blast']) })).optional(),
+    season: z.enum(['christmas','none']).optional(), snow: z.boolean().optional(),
   }),
   z.object({ type: z.literal('chat'), id: seq, from: z.string(), to: z.string().optional(), text: limitText(CHAT_LIMIT), private: z.boolean() }),
   z.object({ type: z.literal('pong'), stamp: z.number() }),

@@ -48,7 +48,7 @@ it('o tufo renasce no prazo de 3,8 s e pode ser cortado novamente', () => {
 it('em 50 mil cortes obtém 50% de chance e valores 70/25/5 entre os drops', () => {
   let seed = 932105
   const random = () => { seed = (Math.imul(1664525, seed) + 1013904223) >>> 0; return seed / 2 ** 32 }
-  const results = { 0: 0, 1: 0, 5: 0, 10: 0 }
+  const results: Record<number, number> = { 0: 0, 1: 0, 5: 0, 10: 0 }
   for (let i = 0; i < 50_000; i++) results[rollGrass(random)]++
   const total = 50_000 - results[0]
   expect(total / 50_000).toBeCloseTo(.50, 2)

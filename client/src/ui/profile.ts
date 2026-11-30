@@ -1,3 +1,6 @@
+import { alignmentColor } from '../../../shared/config/alignment.js'
+import { ITEMS } from '../../../shared/config/items.js'
+import { inventoryView } from '../../../shared/features.js'
 import { COLORS_BY_NAME, COSMETICS } from '../../../shared/config/profile.js'
 import { profileView, type ProfileCommand, type ProfileView } from '../../../shared/features.js'
 import { volumes } from './splash.js'
@@ -96,6 +99,10 @@ function render(profile: ProfileView, index: number, links: ProfileLinks, back?:
       const item = button(`Slot ${slot}`, () => links.inventory?.(slot, () => redraw(index)))
       item.disabled = !profile.own || !links.inventory
       items.append(item)
+      if (profile.own && links.inventory) void request('/api/game', inventoryView, { kind: 'inventory' }).then(data => {
+        const equipped = data.slots.find(entry => entry.slot === slot)?.item
+        item.textContent = equipped ? `${slot} · ${ITEMS[equipped].name}` : `Slot ${slot} · vazio`
+      }).catch(() => undefined)
     }
     layout.append(data, preview, items)
     body.append(layout)
@@ -123,14 +130,6 @@ function render(profile: ProfileView, index: number, links: ProfileLinks, back?:
     if (links.friend) footer.append(button('Adicionar amigo', () => { void links.friend?.(profile.id).then(() => body.append(element('p','Pedido enviado.'))).catch(error => body.append(element('p', message(error)))) }))
     if (links.whisper && profile.name !== 'player') footer.append(button('Mensagem', () => links.whisper?.(profile.name)))
   }
-}
-
-export function alignmentColor(value: number) {
-  const t = Math.max(0, Math.min(100, value)) / 50
-  const a = t <= 1 ? [115,21,24] : [255,255,255]
-  const b = t <= 1 ? [255,255,255] : [244,201,35]
-  const factor = t <= 1 ? t : t - 1
-  return `rgb(${a.map((n,i) => Math.round(n + (b[i] - n) * factor)).join(', ')})`
 }
 
 function editProfile(profile: ProfileView, tab: number, links: ProfileLinks, back?: () => void) {

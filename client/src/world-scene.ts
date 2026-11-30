@@ -1,3 +1,4 @@
+import { openInventory } from './ui/inventory.js'
 import { ProfileTap } from '../../shared/profile-input.js'
 import { openProfile, applyPreferences } from './ui/profile.js'
 import { request } from './ui/account.js'
@@ -75,6 +76,12 @@ export class WorldScene extends Phaser.Scene {
     ground.setDepth(-2)
     objects.setDepth(-1)
     worldTextures(this)
+    const icons = this.make.graphics({ x: 0, y: 0 }, false)
+    icons.fillStyle(0x302b32).fillCircle(12,12,8).fillStyle(0xffb33b).fillRect(14,3,4,4).generateTexture('item-bomb',24,24)
+    icons.clear().lineStyle(3,0xe8d4a8).lineBetween(2,18,19,4).fillStyle(0xe8d4a8).fillTriangle(21,2,10,5,17,13).generateTexture('item-arrow',24,24)
+    icons.clear().fillStyle(0xffcb64,.55).fillCircle(72,72,70).fillStyle(0xff8f40,.5).fillCircle(72,72,49).generateTexture('item-blast',144,144)
+    icons.clear().fillStyle(0x644328).fillRoundedRect(3,4,18,16,4).fillStyle(0xe9b769).fillRect(7,9,10,6).generateTexture('item-drop',24,24)
+    icons.destroy()
 
     this.follow = this.add.zone(this.you.x, this.you.y, 1, 1)
     this.cameras.main.setBounds(0, 0, map.widthInPixels, map.heightInPixels)
@@ -149,7 +156,7 @@ export class WorldScene extends Phaser.Scene {
     } else if (msg.type === 'pong') {
       this.ping = now - msg.stamp
       this.ui?.updateHud(this.you, this.online, this.ping)
-    } else if (msg.type === 'error') this.ui?.log(msg.message)
+    } else if (msg.type === 'error') this.ui?.notice(msg.message)
   }
 
   private drawAvatar(p: PlayerView, now: number) {
@@ -168,7 +175,7 @@ export class WorldScene extends Phaser.Scene {
       entity.image.setInteractive().on('pointerdown', (pointer: Phaser.Input.Pointer) => {
         const rect = this.game.canvas.getBoundingClientRect()
         if (this.profileTap.accept(p.id, p.id === this.you.id, pointer.x * rect.width / this.scale.gameSize.width,
-          pointer.y * rect.height / this.scale.gameSize.height, performance.now())) void openProfile(p.id)
+          pointer.y * rect.height / this.scale.gameSize.height, performance.now())) void openProfile(p.id, { inventory: (slot, back) => { void openInventory(slot, back) } })
       })
       this.avatars.set(p.id, entity)
     }
@@ -231,6 +238,9 @@ export class WorldScene extends Phaser.Scene {
       for (const gem of chronological.gems) {
         const color = gem.value === 1 ? 'green' : gem.value < 10 ? 'blue' : 'red'
         this.image(`g:${gem.id}`, 'gem-' + color, gem, visible, -6 + Math.round(Math.sin(now / 225 + gem.id) * 2))
+      }
+      for (const item of interpolate(a.items ?? [], b.items ?? [], alpha)) {
+        this.image(`i:${item.id}`, `item-${item.kind}`, item, visible, item.kind === 'blast' ? 22 : 0)
       }
       for (const crate of interpolate(a.crates, b.crates, alpha)) {
         const held = crate.carrier !== null

@@ -1,3 +1,6 @@
+import type { Combat } from './features/combat.js'
+import type { FieldItems } from './features/item-world.js'
+import type { Runtime } from '../../shared/config/game.js'
 import { MAX_HEARTS, SPAWN, SWORD_MS, SWORD_REACH, VIEW_RADIUS } from '../../shared/config/index.js'
 import {
   GRALAT_CONTACT_RADIUS, GRALAT_LIFETIME_MS, GRASS_DROP_CHANCE, GRASS_RESPAWN_MS, GRASS_VALUES,
@@ -17,14 +20,14 @@ interface Monster extends Point {
 interface Crate extends Point { id: number; carrier: number | null }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
-export function rollGrass(random = Math.random) {
-  if (random() >= GRASS_DROP_CHANCE) return 0
+export function rollGrass(random = Math.random, chance = GRASS_DROP_CHANCE, values: readonly { value:number; probability:number }[] = GRASS_VALUES) {
+  if (random() >= chance) return 0
   let sample = random()
-  for (const { value, probability } of GRASS_VALUES) {
+  for (const { value, probability } of values) {
     sample -= probability
     if (sample < 0) return value
   }
-  return GRASS_VALUES[GRASS_VALUES.length - 1].value
+  return values[values.length - 1].value
 }
 
 export function inFront(s: Session, target: Point, reach: number) {
@@ -40,6 +43,10 @@ export class World {
   readonly gems = new Map<number, Gem>()
   readonly monsters: Monster[]
   readonly crates: Crate[]
+  combat?: Combat
+  field?: FieldItems
+  rules?: () => Runtime
+  onMonsterKill?: (player: Session) => void
   private nextGem = 0
   private readonly grass: (GrassTile & { center: Point })[]
   private tickAt?: number
@@ -71,25 +78,33 @@ export class World {
     s.actionUntil = now + 220
     for (const tuft of this.grass) {
       if ((this.cut.get(tuft.id) ?? 0) > now || !inFront(s, tuft.center, SWORD_REACH)) continue
-      this.cut.set(tuft.id, now + GRASS_RESPAWN_MS)
-      const gralat = rollGrass(this.random)
+      this.cut.set(tuft.id, now + (this.rules?.().grassRespawnMs ?? GRASS_RESPAWN_MS))
+      const gralat = rollGrass(this.random, this.rules?.().grassChance, this.rules?.().grassValues)
       if (gralat) this.spawnGem(tuft.center, gralat, 'grass_drop', now)
     }
-    for (const m of this.monsters) {
-      if (!m.hearts || !inFront(s, m, SWORD_REACH)) continue
-      if (--m.hearts === 0) {
-        m.respawnAt = now + MONSTER_RESPAWN_MS
-        this.store.kill(s.id)
-        const value = MONSTER_MIN_GRALAT + Math.floor(this.random() * (MONSTER_MAX_GRALAT - MONSTER_MIN_GRALAT + 1))
-        this.spawnGem(m, value, 'monster_drop', now)
-      }
-    }
+    const config = this.rules?.()
+    for (const m of this.monsters) if (inFront(s,m,SWORD_REACH)) this.hitMonster(s,m,config?.swordDamage ?? 1,now)
+    for (const victim of this.players.values()) if (inFront(s,victim,SWORD_REACH)) this.combat?.hit(s,victim,'sword',now)
     return true
+  }
+
+  hitMonster(s: Session, monster: Monster, damage: number, now: number) {
+    if (!monster.hearts) return
+    monster.hearts = Math.max(0, monster.hearts - damage)
+    if (monster.hearts) return
+    monster.respawnAt = now + (this.rules?.().monsterRespawnMs ?? MONSTER_RESPAWN_MS)
+    if (!(s.owner && (s.god || s.invisible || s.noclip || s.speed))) {
+      this.store.kill(s.id)
+      this.onMonsterKill?.(s)
+    }
+    const value = MONSTER_MIN_GRALAT + Math.floor(this.random() * (MONSTER_MAX_GRALAT - MONSTER_MIN_GRALAT + 1))
+    this.spawnGem(monster, value, 'monster_drop', now)
   }
 
   private glove(s: Session, now: number) {
     if (now - s.lastGloveAt < 350) return false
     s.lastGloveAt = now
+    if (this.field?.pick(s, now)) { s.action = 'glove'; s.actionUntil = now + 280; return true }
     const carried = this.crates.find(c => c.carrier === s.id)
     const other = [...this.players.values()].find(p => p.id !== s.id && inFront(s, p, 30))
     s.action = other && !carried ? 'hug' : 'glove'
@@ -129,9 +144,11 @@ export class World {
   tick(now: number) {
     const dt = Math.min(100, Math.max(0, now - (this.tickAt ?? now)))
     this.tickAt = now
+    this.field?.tick(now, dt)
     for (const [id, until] of this.cut) if (until <= now) this.cut.delete(id)
     for (const [id, gem] of this.gems) if (gem.expires <= now) this.gems.delete(id)
     for (const s of this.players.values()) {
+      this.combat?.tick(s, now)
       s.playedMs += dt
       this.collect(s, now)
     }
@@ -147,11 +164,14 @@ export class World {
       let nearest: Session | undefined
       let range = MONSTER_AGGRO
       for (const s of this.players.values()) {
+        if (s.invisible) continue
         const d = distance(s, m)
         if (d < range) { nearest = s; range = d }
-        if (d <= 20 && now - s.lastHitAt >= MONSTER_CONTACT_MS) {
+        if (d <= 20 && !s.god && now >= (s.protectedUntil ?? 0) && now - s.lastHitAt >= MONSTER_CONTACT_MS) {
           s.lastHitAt = now
-          if (--s.hearts <= 0) {
+          s.hearts -= this.rules?.().monsterDamage ?? 1
+          if (s.hearts <= 0 && this.combat) this.combat.respawn(s,now)
+          else if (s.hearts <= 0) {
             this.store.resetStreak(s.id)
             Object.assign(s, SPAWN, { hearts: MAX_HEARTS, direction: 'down', lastMoveAt: -Infinity, actionUntil: 0 })
             s.spawnCount++
@@ -178,11 +198,12 @@ export class World {
     const near = (p: Point) => distance(s, p) <= VIEW_RADIUS
     return {
       type: 'snapshot', time: now, online: this.players.size, you: selfView(s, now),
-      players: [...this.players.values()].filter(p => p.id !== s.id && near(p)).map(p => playerView(p, now)),
+      players: [...this.players.values()].filter(p => p.id !== s.id && (!p.invisible || s.owner) && near(p)).map(p => playerView(p, now)),
       grass: this.grass.filter(t => this.cut.has(t.id) && near(t.center)).map(t => t.id),
       monsters: this.monsters.filter(m => m.hearts && near(m)).map(({ id, x, y, hearts, chasing }) => ({ id, x, y, hearts, chasing })),
       gems: [...this.gems.values()].filter(near).map(({ id, x, y, value }) => ({ id, x, y, value })),
-      crates: this.crates.filter(near),
+      crates: this.crates.filter(near), items: this.field?.view(near),
+      season: this.rules?.().season, snow: this.rules?.().snow,
     }
   }
 }

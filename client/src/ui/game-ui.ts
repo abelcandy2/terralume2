@@ -15,6 +15,7 @@ export class GameUI {
   private readonly chat: HTMLFormElement
   private readonly debug: HTMLElement
   private readonly stopKeyboard: () => void
+  private noticeTimer?: ReturnType<typeof setTimeout>
   private lastBalance?: number
   private joystick = IDLE
   private stickId: number | null = null
@@ -32,7 +33,7 @@ export class GameUI {
       </div>
       <div class="touch-controls">
         <div id="joystick" aria-label="Joystick" role="img"><div id="stick"></div></div>
-        <div class="actions"><button type="button" id="glove" aria-label="Luva">Luva <small>A</small></button><button type="button" id="sword" aria-label="Espada">Espada <small>S</small></button></div>
+        <div class="actions"><button type="button" id="glove" aria-label="Luva">Luva <small>A</small></button><button type="button" id="sword" aria-label="Espada">Espada <small>S</small></button><button type="button" id="slot1" aria-label="Usar item 1">1</button><button type="button" id="slot2" aria-label="Usar item 2">2</button></div>
       </div>
       <div class="desktop-controls"><kbd>↑ ↓ ← →</kbd> mover <kbd>S</kbd> espada <kbd>A</kbd> luva <kbd>Tab</kbd> chat</div>
       <form id="chat-form" class="paper" hidden>
@@ -42,6 +43,7 @@ export class GameUI {
           <button type="submit">Enviar</button><button type="button" id="chat-close" aria-label="Fechar chat">×</button>
         </div>
       </form>
+      <p id="game-notice" role="status" hidden></p>
       <pre id="debug" hidden></pre>`
     this.chat = byId<HTMLFormElement>('chat-form')
     this.debug = byId('debug')
@@ -49,13 +51,17 @@ export class GameUI {
     const input = byId<HTMLInputElement>('chat-input')
     const currentVector = () => this.joystick.x || this.joystick.y ? this.joystick : this.keyboard.vector()
     const update = () => change(currentVector())
+    const use = (control: Control | 'slot1' | 'slot2') => {
+      if (control === 'slot1' || control === 'slot2') this.send({ type: 'useSlot', slot: control === 'slot1' ? 1 : 2 })
+      else act(control)
+    }
     this.keyboard = new Keyboard(update, action => {
       if (action === 'chat') this.openChat()
       if (action === 'debug') {
         this.debugOn = !this.debugOn
         this.debug.hidden = !this.debugOn
       }
-      if (action === 'sword' || action === 'glove') act(action)
+      if (action === 'sword' || action === 'glove' || action === 'slot1' || action === 'slot2') use(action)
     })
     this.stopKeyboard = this.keyboard.attach()
     const pad = byId('joystick')
@@ -87,12 +93,12 @@ export class GameUI {
     pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = event => {
       if (this.stickId === event.pointerId) resetStick()
     }
-    for (const action of ['sword', 'glove'] as const) {
+    for (const action of ['sword', 'glove', 'slot1', 'slot2'] as const) {
       const button = byId(action)
       button.onpointerdown = event => {
         event.preventDefault()
         button.setPointerCapture(event.pointerId)
-        if (!this.keyboard.blocked) act(action)
+        if (!this.keyboard.blocked) use(action)
       }
     }
     byId('mobile-chat').onclick = () => this.openChat()
@@ -132,6 +138,7 @@ export class GameUI {
     window.addEventListener('blur', resetStick, options)
     document.addEventListener('visibilitychange', resetStick, options)
     this.dispose = () => {
+      clearTimeout(this.noticeTimer)
       abort.abort()
       this.stopKeyboard()
       this.overlay.removeEventListener('terralume:clear', resetStick)
@@ -155,6 +162,15 @@ export class GameUI {
     this.keyboard.clear()
     this.keyboard.blocked = false
     byId<HTMLInputElement>('chat-input').blur()
+  }
+
+  notice(text: string) {
+    this.log(text)
+    const node = byId('game-notice')
+    node.textContent = text
+    node.hidden = false
+    clearTimeout(this.noticeTimer)
+    this.noticeTimer = setTimeout(() => { node.hidden = true }, 3500)
   }
 
   log(message: string) {

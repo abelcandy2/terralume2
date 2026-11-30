@@ -34,7 +34,10 @@ export function createAuth(store: Store, ownerEmail: string, mail: Mailer, clock
   const lookup = 'SELECT a.id,a.email,a.verified,a.retired,c.id AS characterId FROM accounts a JOIN characters c ON c.account_id=a.id'
   const hashCode = (id: string, code: string) => createHmac('sha256', secret).update(id).update(code).digest()
   const role = (account?: Account) => account?.verified && owner && account.email === owner ? 'owner' as const : 'player' as const
-  const banned = (accountId: number | undefined, ip: string) => Boolean(db.prepare('SELECT 1 FROM bans WHERE expires>? AND (account_id=? OR ip=?)').get(clock(), accountId ?? -1, ip))
+  const banned = (accountId: number | undefined, ip: string) => {
+    const exempt = owner && accountId && db.prepare('SELECT 1 FROM accounts WHERE id=? AND email=? AND verified=1').get(accountId,owner)
+    return Boolean(db.prepare('SELECT 1 FROM bans WHERE expires>? AND (account_id=? OR ip=?)').get(clock(), accountId ?? -1, exempt ? null : ip))
+  }
   function accountByToken(token?: string): Account | undefined {
     if (!token) return
     return db.prepare<[string, number, string], Account>(`${lookup} WHERE a.retired=0 AND (
@@ -71,7 +74,7 @@ export function createAuth(store: Store, ownerEmail: string, mail: Mailer, clock
     const id = randomBytes(18).toString('hex')
     const code = String(randomInt(1_000_000)).padStart(6, '0')
     db.prepare('INSERT INTO login_codes(id,email,ip,purpose,guest_id,hash,issued,expires) VALUES(?,?,?,?,?,?,?,?)')
-      .run(id, email, ip, purpose, guest?.id ?? null, hashCode(id, code).toString('hex'), now, now + CODE_MS)
+      .run(id, email, ip, purpose, guest?.id ?? null, hashCode(id, code).toString('hex'), now, now + (purpose === 'admin' ? ADMIN_UNLOCK_MS : CODE_MS))
     try { await mail(email, code, purpose) }
     catch { throw new Error('Não foi possível enviar o e-mail. Tente novamente mais tarde.') }
     return { id }
@@ -115,7 +118,9 @@ export function createAuth(store: Store, ownerEmail: string, mail: Mailer, clock
   const logout = (token: string) => {
     db.prepare('DELETE FROM sessions WHERE hash=?').run(digest(token))
   }
+  const lockAdmin = (token: string) => db.prepare('UPDATE sessions SET admin_until=0 WHERE hash=?').run(digest(token))
+  const expiresAt = (token: string) => db.prepare<[string], { expires:number }>('SELECT expires FROM sessions WHERE hash=?').get(digest(token))?.expires
   const adminUnlocked = (token: string) => Boolean(db.prepare('SELECT 1 FROM sessions WHERE hash=? AND expires>? AND admin_until>?').get(digest(token), clock(), clock()))
-  return { accountByToken, gameLogin, request, verify, role, banned, logout, adminUnlocked }
+  return { accountByToken, gameLogin, request, verify, role, banned, logout, lockAdmin, expiresAt, adminUnlocked }
 }
 export type Auth = ReturnType<typeof createAuth>

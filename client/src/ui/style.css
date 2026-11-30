@@ -130,3 +130,9 @@ kbd { font: inherit; padding: 0 3px; margin-left: 4px; border: 1px solid #897758
 .rank-table th, .rank-table td { border-bottom: 1px solid var(--muted); padding: .25rem .55rem; }
 .rank-self { color: var(--ink); background: var(--accent); font-weight: bold; }
 .world-map { width: 100%; max-height: 52dvh; object-fit: contain; image-rendering: pixelated; }
+.admin-tabs { justify-content: start; }
+.admin-form { padding-block: .35rem; border-bottom: 1px solid var(--muted); }
+.admin-form input[type=number] { width: 6rem; }
+.admin-form textarea { width: min(600px,80vw); }
+.admin-output { font-family: var(--font); white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-season=christmas] .game-brand { border-color: var(--festAccent); }

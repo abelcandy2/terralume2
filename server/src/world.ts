@@ -14,6 +14,7 @@ import { playerView, selfView, type Session } from './session.js'
 
 interface Gem extends Point { id: number; value: number; expires: number; reason: GralatReason }
 interface Monster extends Point {
+  variant?: 'slime' | 'floresta'
   id: number; home: Point; hearts: number; chasing: boolean
   respawnAt: number; turnAt: number; heading: Point
 }
@@ -200,7 +201,7 @@ export class World {
       type: 'snapshot', time: now, online: this.players.size, you: selfView(s, now),
       players: [...this.players.values()].filter(p => p.id !== s.id && (!p.invisible || s.owner) && near(p)).map(p => playerView(p, now)),
       grass: this.grass.filter(t => this.cut.has(t.id) && near(t.center)).map(t => t.id),
-      monsters: this.monsters.filter(m => m.hearts && near(m)).map(({ id, x, y, hearts, chasing }) => ({ id, x, y, hearts, chasing })),
+      monsters: this.monsters.filter(m => m.hearts && near(m)).map(({ id, x, y, hearts, chasing, variant }) => ({ id, x, y, hearts, chasing, variant })),
       gems: [...this.gems.values()].filter(near).map(({ id, x, y, value }) => ({ id, x, y, value })),
       crates: this.crates.filter(near), items: this.field?.view(near),
       season: this.rules?.().season, snow: this.rules?.().snow,

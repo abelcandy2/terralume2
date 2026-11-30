@@ -76,7 +76,7 @@ export class GameMenu {
     }).catch(() => undefined)
   }
 
-  private admin() { show('Admin',this.open).body.textContent = 'Painel indisponível.' }
+  private admin() { void import('./owner-access.js').then(({openOwnerAccess}) => openOwnerAccess(this.open)) }
 
   private help = () => {
     const { body } = show('Ajuda',this.open)

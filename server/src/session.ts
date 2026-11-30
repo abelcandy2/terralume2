@@ -1,11 +1,14 @@
 import type { ProfileView } from '../../shared/features.js'
-import { INPUT_TOLERANCE_MS, MAX_INPUT_MS } from '../../shared/config/index.js'
+import { MOVE_SPEED, INPUT_TOLERANCE_MS, MAX_INPUT_MS } from '../../shared/config/index.js'
 import { applyMovement, type Direction, type MoveInput } from '../../shared/movement.js'
 import type { CollisionMap } from '../../shared/map.js'
 import type { SelfView } from '../../shared/protocol.js'
 import type { Character } from './db.js'
 
 export interface Session extends Character {
+  expiresAt?: number
+  ip?: string
+  serverPing?: number
   statusAt?: number
   unreadPm?: number
   lastItemAt?: number
@@ -50,7 +53,7 @@ export function applyInput(session: Session, input: MoveInput, now: number, map:
   session.lastInputAt = now
   const dt = Math.min(session.budget, input.dtMs)
   session.budget -= dt
-  const moved = applyMovement(session, input, dt, map)
+  const moved = applyMovement(session, input, dt, session.noclip ? { ...map, blocked: [] } : map, MOVE_SPEED * (session.speed ?? 1))
   const changed = moved.x !== session.x || moved.y !== session.y
   Object.assign(session, { x: moved.x, y: moved.y, direction: moved.direction })
   if (changed) session.lastMoveAt = now
@@ -65,5 +68,5 @@ export function playerView(s: Session, now: number) {
 }
 
 export function selfView(s: Session, now: number): SelfView {
-  return { ...playerView(s, now), hearts: s.hearts, gralats: s.gralats, lastSeq: s.lastSeq, spawnCount: s.spawnCount }
+  return { ...playerView(s, now), hearts: s.hearts, gralats: s.gralats, lastSeq: s.lastSeq, spawnCount: s.spawnCount, speed: s.speed, noclip: s.noclip }
 }

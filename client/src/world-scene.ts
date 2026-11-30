@@ -13,7 +13,7 @@ import { Network } from './net.js'
 import { Prediction } from './prediction.js'
 import { effect } from './ui/audio.js'
 import { GameUI } from './ui/game-ui.js'
-import { theme } from './ui/theme.js'
+import { applySeason, theme } from './ui/theme.js'
 
 export interface MapAssets {
   raw: unknown
@@ -31,6 +31,10 @@ interface Bubble { text: string; until: number }
 export class WorldScene extends Phaser.Scene {
   private readonly profileTap = new ProfileTap()
   private names = true
+  private season?: 'christmas' | 'none'
+  private snow = false
+  private flakes?: Phaser.GameObjects.Graphics
+  private lastSnow = 0
   private prediction!: Prediction
   private ui?: GameUI
   private menu?: GameMenu
@@ -67,6 +71,7 @@ export class WorldScene extends Phaser.Scene {
 
   private createWorld() {
     this.input.addPointer(3)
+    this.flakes = this.add.graphics().setScrollFactor(0).setDepth(2010)
     const map = this.make.tilemap({ key: 'vilarejo' })
     const tiles = map.addTilesetImage('Terralume', 'terrain')
     if (!tiles) throw new Error('Tileset Terralume indisponível.')
@@ -124,7 +129,16 @@ export class WorldScene extends Phaser.Scene {
   private receive(msg: ServerMessage) {
     const now = performance.now()
     if (msg.type === 'snapshot') {
+      const season = msg.season ?? 'none'
+      const snow = Boolean(msg.snow)
+      if (season !== this.season || snow !== this.snow) {
+        this.season = season
+        this.snow = snow
+        applySeason(season,snow)
+        this.flakes?.clear()
+      }
       this.prediction.advance(now)
+      this.prediction.setMode(msg.you.speed,msg.you.noclip)
       const teleported = this.you.spawnCount !== msg.you.spawnCount
       this.prediction.reconcile(msg.you, msg.you.lastSeq, teleported)
       if (teleported) {
@@ -217,6 +231,16 @@ export class WorldScene extends Phaser.Scene {
   update() {
     if (!this.ui) return
     const now = performance.now()
+    if (this.season === 'christmas' && this.snow && this.flakes && now >= this.lastSnow) {
+      this.lastSnow = now + 33
+      this.flakes.clear()
+      this.flakes.fillStyle(Phaser.Display.Color.HexStringToColor(theme.snow).color,.7)
+      for (let n=0;n<44;n++) {
+        const x = (n*97 + Math.sin(now/1900+n)*16 + 768) % 768
+        const y = (n*59 + now*(.021 + n%4*.006)) % 432
+        this.flakes.fillRect(x,y,n%5 ? 1 : 2,n%5 ? 1 : 2)
+      }
+    }
     if (now >= this.pingAt) {
       this.pingAt = now + 1000
       this.net.send({ type: 'ping', stamp: now })
@@ -237,6 +261,9 @@ export class WorldScene extends Phaser.Scene {
       for (const p of interpolate(a.players, b.players, alpha)) { online.add(p.id); this.drawAvatar(p, now) }
       for (const m of interpolate(a.monsters, b.monsters, alpha)) {
         this.image(`m:${m.id}`, `monster-${Math.floor(now / (m.chasing ? 100 : 200)) % 2}`, m, visible)
+        const sprite = this.images.get(`m:${m.id}`)
+        if (m.variant === 'floresta') sprite?.setTint(0x91ce91)
+        else sprite?.clearTint()
       }
       for (const gem of chronological.gems) {
         const color = gem.value === 1 ? 'green' : gem.value < 10 ? 'blue' : 'red'

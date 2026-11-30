@@ -1,3 +1,6 @@
+import { createAdmin, loadRules } from './features/admin.js'
+import { adminMarkup } from './features/admin-panel.js'
+import type { Runtime } from '../../shared/config/game.js'
 import { rankingCommand, mapCommand } from '../../shared/rankings.js'
 import { createRankings } from './features/rankings.js'
 import { worldMap } from './features/world-map.js'
@@ -6,7 +9,6 @@ import { createSocial } from './features/social.js'
 import { createInventory } from './features/inventory.js'
 import { createCombat } from './features/combat.js'
 import { createFieldItems } from './features/item-world.js'
-import { DEFAULT_RUNTIME } from '../../shared/config/game.js'
 import { z } from 'zod'
 import { inventoryCommands, profileCommands } from '../../shared/features.js'
 import { createProfiles } from './features/profile.js'
@@ -34,7 +36,8 @@ const { collisionMap, grass } = readMap(JSON.parse(readFileSync(resolve('client/
 const store = createStore(process.env.DB_PATH ?? 'data/terralume.sqlite')
 const auth = createAuth(store, process.env.OWNER_EMAIL ?? '', smtpMailer(process.env))
 const world = new World(collisionMap, grass, store)
-let rules = { ...DEFAULT_RUNTIME, timezone: process.env.TZ || DEFAULT_RUNTIME.timezone }
+let settings = readSettings(process.env.SETTINGS_PATH)
+let rules = loadRules(store, settings.game)
 world.rules = () => rules
 const inventory = createInventory(store)
 const rankings = createRankings(store, () => rules)
@@ -45,12 +48,11 @@ let monthlyAt = 0
 const field = createFieldItems(world, inventory, combat)
 world.combat = combat
 world.field = field
-let settings = readSettings(process.env.SETTINGS_PATH)
 const profiles = createProfiles(store, world.players, normalizeEmail(process.env.OWNER_EMAIL ?? ''), () => settings.chatFilter)
 process.on('SIGHUP', () => {
   try {
-    settings = readSettings(process.env.SETTINGS_PATH)
-    console.info('Configuração de chat e origens recarregada.')
+    updateRules()
+    console.info('Configuração recarregada.')
   } catch (error) { console.error('Configuração rejeitada:', error) }
 })
 const social = createSocial(store, world.players, profiles)
@@ -66,7 +68,7 @@ const server = createServer((req, res) => {
   let path: string
   try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://local').pathname) }
   catch { res.writeHead(400).end(); return }
-  if (path.startsWith('/api/account/') || path === '/api/game') {
+  if (path.startsWith('/api/account/') || path.startsWith('/api/admin/') || path === '/api/game') {
     void accountApi(path, req, res).catch(error => json(res, 400, { error: error instanceof Error ? error.message : 'Pedido inválido.' }))
     return
   }
@@ -90,6 +92,35 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 })
 const limiter = new ConnectionLimit()
 const sessions = new Map<number, { session: Session; socket: WebSocket }>()
 const active = new Set<WebSocket>()
+const heartbeats = new WeakMap<WebSocket,number>()
+const notify = (message: string) => { for (const {socket} of sessions.values()) send(socket,{type:'notice',message}) }
+const saveAll = () => { for (const {session} of sessions.values()) store.save(session) }
+function updateRules(next?: Runtime) {
+  const incoming = readSettings(process.env.SETTINGS_PATH)
+  const updated = next ?? loadRules(store,incoming.game)
+  if (next) store.db.prepare('INSERT INTO runtime_config VALUES(1,?) ON CONFLICT DO UPDATE SET settings=excluded.settings').run(JSON.stringify(next))
+  settings = incoming
+  rules = updated
+  return rules
+}
+let serverJob = false
+const admin = createAdmin({
+  store,world,auth,inventory,ownerEmail:process.env.OWNER_EMAIL ?? '', getRules:()=>rules,updateRules,notify,saveAll,
+  kick: (id,code,reason) => sessions.get(id)?.socket.close(code,reason),
+  serverAction: (kind,seconds) => {
+    if (serverJob) throw new Error('Uma operação já foi programada.')
+    serverJob = true
+    let left = seconds
+    const countdown = () => notify(`Servidor vai ${kind === 'restart' ? 'reiniciar' : 'desligar'} em ${left} s.`)
+    countdown()
+    const timer = setInterval(() => {
+      if (--left > 0) { countdown(); return }
+      clearInterval(timer)
+      if (kind === 'restart') process.exitCode = 75
+      stop()
+    },1000)
+  },
+})
 const send = (socket: WebSocket, msg: ServerMessage) => {
   if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 128 * 1024) socket.send(JSON.stringify(msg))
 }
@@ -111,8 +142,31 @@ async function accountApi(path: string, req: IncomingMessage, res: import('node:
   const token = bearer(req)
   const account = auth.accountByToken(token)
   const ip = ipFor(req)
-  if (auth.banned(account?.id, ip)) { json(res, 403, { error: 'Acesso suspenso.' }); return }
-  if (path === '/api/game' && req.method === 'POST') {
+  if (!path.startsWith('/api/admin/') && auth.banned(account?.id, ip)) { json(res, 403, { error: 'Acesso suspenso.' }); return }
+  if (path.startsWith('/api/admin/')) {
+    const action = path.slice('/api/admin/'.length)
+    if (action === 'action' && req.method === 'POST') {
+      const payload = await readJson(req,z.unknown()).catch(() => undefined)
+      json(res,200,admin.dispatch(token,ip,payload))
+      return
+    }
+    try {
+      const owner = admin.owner(token,ip,action === 'ui')
+      if (action === 'code' && req.method === 'POST' && token) {
+        auth.lockAdmin(token)
+        json(res,200,await auth.request(owner.email,ip,owner,'admin'))
+      }
+      else if (action === 'verify' && req.method === 'POST') {
+        const {id,code} = await readJson(req,codeVerify)
+        json(res,200,auth.verify(id,code,owner,ip,'admin',false,token))
+      } else if (action === 'ui' && req.method === 'GET') json(res,200,{ markup:adminMarkup() })
+      else throw new Error('Pedido inválido.')
+      admin.audit(`admin_${action}`,owner.characterId,{},true)
+    } catch (error) {
+      admin.audit('admin_access',account?.characterId,{},false)
+      throw error
+    }
+  } else if (path === '/api/game' && req.method === 'POST') {
     if (!account) { json(res, 401, { error: 'Entre no jogo para continuar.' }); return }
     const command = await readJson(req, z.discriminatedUnion('kind', [...profileCommands,...inventoryCommands,...socialCommands,rankingCommand,mapCommand]))
     const id = account.characterId
@@ -162,7 +216,11 @@ wss.on('connection', (socket, req) => {
   let session: Session | undefined
   const timeout = setTimeout(() => socket.close(1008, 'Login'), 4500)
   const error = (message: string) => send(socket, { type: 'error', message })
-  socket.on('pong', () => active.add(socket))
+  socket.on('pong', () => {
+    active.add(socket)
+    const sent = heartbeats.get(socket)
+    if (session && sent !== undefined) session.serverPing = Math.round(performance.now()-sent)
+  })
   active.add(socket)
   socket.on('error', err => console.warn('WebSocket:', err.message))
   socket.on('message', (buffer, binary) => {
@@ -186,6 +244,8 @@ wss.on('connection', (socket, req) => {
         }
         if (overlapsMap(guest.character.x, guest.character.y, collisionMap)) Object.assign(guest.character, SPAWN)
         session = openSession(guest.character, now)
+        session.ip = ipFor(req)
+        if (guest.account.verified) session.expiresAt = auth.expiresAt(guest.token)
         session.owner = auth.role(guest.account) === 'owner'
         session.alignment = profiles.row.get(session.id)?.alignment
         session.cosmetics = profiles.appearance(session.id)
@@ -257,6 +317,7 @@ const tick = setInterval(() => {
   world.tick(now)
   if (now >= monthlyAt) { rankings.runMonthly(); monthlyAt = now + 15_000 }
   for (const { session, socket } of sessions.values()) {
+    if (session.expiresAt && Date.now() >= session.expiresAt) { socket.close(4001,'Sessão expirada'); continue }
     if (now - session.lastSave >= SAVE_MS) {
       store.save(session)
       session.lastSave = now
@@ -280,7 +341,7 @@ const heartbeat = setInterval(() => {
   limiter.prune(performance.now())
   for (const socket of wss.clients) {
     if (!active.delete(socket)) socket.terminate()
-    else socket.ping()
+    else { heartbeats.set(socket,performance.now()); socket.ping() }
   }
 }, 25_000)
 

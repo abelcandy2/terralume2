@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 const portFlag = process.argv.indexOf('--port')
 const port = (portFlag >= 0 ? process.argv[portFlag + 1] : process.env.CLIENT_PORT) ?? '5173'
 const serverPort = process.env.PORT ?? '3001'
-const server = spawn(process.execPath, ['--watch', '--import', 'tsx', 'server/src/index.ts'], {
+const server = spawn(process.execPath, ['scripts/start.mjs','--dev'], {
   stdio: 'inherit', env: { ...process.env, TERRALUME_DEV_PROXY: '1' },
 })
 const client = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'client'], {

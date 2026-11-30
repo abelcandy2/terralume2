@@ -32,12 +32,12 @@ export function overlapsMap(x: number, y: number, map: CollisionMap, radius = PL
   return false
 }
 
-export function applyMovement(state: Pose, input: Vector, dt: number, map: CollisionMap): Pose {
+export function applyMovement(state: Pose, input: Vector, dt: number, map: CollisionMap, speed = MOVE_SPEED): Pose {
   if (!input.x && !input.y) return state
   const byX = input.x !== 0 && (input.y === 0 || input.axis === 'x')
   const direction = byX ? (input.x > 0 ? 'right' : 'left') : (input.y > 0 ? 'down' : 'up')
   const delta = normalized(input.x, input.y)
-  const distance = MOVE_SPEED * Math.min(MAX_INPUT_MS, Math.max(0, dt)) / 1000
+  const distance = speed * Math.min(MAX_INPUT_MS, Math.max(0, dt)) / 1000
   let { x, y } = state
   const slide = (amount: number, blocked: (offset: number) => boolean) => {
     if (amount === 0 || !blocked(amount)) return amount

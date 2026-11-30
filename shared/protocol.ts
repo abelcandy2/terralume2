@@ -16,8 +16,8 @@ const player = pose.extend({
   id: z.number().int(), name: z.string(), handle: z.string(), colors, moving: z.boolean(),
   action: action.nullable(), cosmetics: cosmetics.optional(), owner: z.boolean().optional(), vip: z.boolean().optional(),
 })
-const yourPlayer = player.extend({ hearts: z.number().int(), gralats: z.number().int(), lastSeq: seq, spawnCount: seq })
-const monster = point.extend({ id: seq, hearts: seq, chasing: z.boolean() })
+const yourPlayer = player.extend({ hearts: z.number().int(), gralats: z.number().int(), lastSeq: seq, spawnCount: seq, speed: z.number().optional(), noclip: z.boolean().optional() })
+const monster = point.extend({ id: seq, hearts: seq, chasing: z.boolean(), variant: z.enum(['slime','floresta']).optional() })
 const gem = point.extend({ id: seq, value: z.number().int() })
 const crate = point.extend({ id: seq, carrier: seq.nullable() })
 

@@ -1,19 +1,24 @@
 import { DEFAULT_RUNTIME } from '../../../shared/config/game.js'
 import { FUSE_MS, GROUND_ITEM_MS, ITEM_COOLDOWN_MS } from '../../../shared/config/items.js'
 import { MAX_HEARTS } from '../../../shared/config/index.js'
-import type { ItemId, SlotId } from '../../../shared/features.js'
+import type { InventoryView, ItemId, SlotId } from '../../../shared/features.js'
 import { facing, overlapsMap, type Point } from '../../../shared/movement.js'
 import type { Session } from '../session.js'
 import type { World } from '../world.js'
 import type { Combat } from './combat.js'
-import type { Inventory } from './inventory.js'
 
 interface FieldItem extends Point { id: number; item: ItemId; kind: 'drop' | 'bomb' | 'arrow' | 'blast'; expires: number }
 interface Drop extends FieldItem { kind: 'drop'; quantity: number }
 interface Projectile extends FieldItem { kind: 'bomb' | 'arrow' | 'blast'; owner: Session; dx: number; dy: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x-b.x,a.y-b.y)
 
-export function createFieldItems(world: World, inventory: Inventory, combat: Combat) {
+interface FieldInventory {
+  view(id: number): InventoryView
+  quantity(id: number, item: ItemId): number
+  change(id: number, item: ItemId, delta: number, preserveSlot?: boolean): number
+}
+
+export function createFieldItems(world: World, inventory: FieldInventory, combat?: Pick<Combat,'hit'>) {
   const drops = new Map<number, Drop>()
   const projectiles = new Map<number, Projectile>()
   let serial = 0
@@ -58,7 +63,7 @@ export function createFieldItems(world: World, inventory: Inventory, combat: Com
       if (item.kind === 'bomb' && now >= item.expires) {
         item.kind = 'blast'
         item.expires = now + 250
-        for (const victim of world.players.values()) if (distance(victim,item) <= 72) combat.hit(item.owner,victim,'bomb',now)
+        for (const victim of world.players.values()) if (distance(victim,item) <= 72) combat?.hit(item.owner,victim,'bomb',now)
         for (const monster of world.monsters) if (distance(monster,item) <= 72) world.hitMonster(item.owner, monster, world.rules?.().bombDamage ?? DEFAULT_RUNTIME.bombDamage, now)
       } else if (now >= item.expires) projectiles.delete(id)
       else if (item.kind === 'arrow') {
@@ -70,7 +75,7 @@ export function createFieldItems(world: World, inventory: Inventory, combat: Com
           const victim = [...world.players.values()].find(p => p.id !== item.owner.id && !p.invisible && distance(item,p) <= 13)
           const monster = world.monsters.find(m => m.hearts > 0 && distance(item,m) <= 13)
           if (overlapsMap(item.x,item.y,world.map,2)) { projectiles.delete(id); break }
-          if (victim && combat.hit(item.owner,victim,'arrow',now)) { projectiles.delete(id); break }
+          if (victim && combat?.hit(item.owner,victim,'arrow',now)) { projectiles.delete(id); break }
           if (monster) {
             world.hitMonster(item.owner, monster, world.rules?.().arrowDamage ?? DEFAULT_RUNTIME.arrowDamage, now)
             projectiles.delete(id)

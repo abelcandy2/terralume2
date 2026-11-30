@@ -9,9 +9,14 @@ import {
 import type { CollisionMap, GrassTile } from '../../shared/map.js'
 import { facing, normalized, overlapsMap, type Point } from '../../shared/movement.js'
 import type { Snapshot } from '../../shared/protocol.js'
-import type { GralatReason, Store } from './db.js'
+import type { GralatReason } from './db.js'
 import { playerView, selfView, type Session } from './session.js'
 
+interface WorldStore {
+  changeGralats(id: number, amount: number, reason: GralatReason, now: number): number
+  kill(id: number): void
+  resetStreak(id: number): void
+}
 interface Gem extends Point { id: number; value: number; expires: number; reason: GralatReason }
 interface Monster extends Point {
   variant?: 'slime' | 'floresta'
@@ -54,7 +59,7 @@ export class World {
 
   constructor(
     readonly map: CollisionMap, grass: readonly GrassTile[],
-    private readonly store: Pick<Store, 'changeGralats' | 'kill' | 'resetStreak'>,
+    private readonly store: WorldStore,
     private readonly random = Math.random,
   ) {
     const center = (x: number, y: number) => ({ x: (x + .5) * map.tile, y: (y + .5) * map.tile })

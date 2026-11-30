@@ -1,3 +1,4 @@
+import { offlineEdition } from '../offline/mode.js'
 import { GAME_NAME, MAX_HEARTS } from '../../../shared/config/index.js'
 import { normalized, IDLE, type Vector } from '../../../shared/movement.js'
 import type { ClientMessage, ServerMessage, SelfView } from '../../../shared/protocol.js'
@@ -45,6 +46,7 @@ export class GameUI {
       </form>
       <p id="game-notice" role="status" hidden></p>
       <pre id="debug" hidden></pre>`
+    if (offlineEdition) byId('mobile-chat').remove()
     this.chat = byId<HTMLFormElement>('chat-form')
     this.debug = byId('debug')
     this.debug.hidden = !this.debugOn
@@ -56,7 +58,7 @@ export class GameUI {
       else act(control)
     }
     this.keyboard = new Keyboard(update, action => {
-      if (action === 'chat') this.openChat()
+      if (action === 'chat' && !offlineEdition) this.openChat()
       if (action === 'debug') {
         this.debugOn = !this.debugOn
         this.debug.hidden = !this.debugOn
@@ -101,7 +103,7 @@ export class GameUI {
         if (!this.keyboard.blocked) use(action)
       }
     }
-    byId('mobile-chat').onclick = () => this.openChat()
+    if (!offlineEdition) byId('mobile-chat').onclick = () => this.openChat()
     byId('chat-close').onclick = () => this.closeChat()
     input.onkeydown = event => {
       if (event.code === KEYBINDS.close) {
@@ -218,7 +220,8 @@ export class GameUI {
       }))
     }
     byId('balance').textContent = String(you.gralats)
-    byId('population').textContent = `${online} online`
+    byId('population').textContent = offlineEdition ? 'Jogo solo' : `${online} online`
+    byId('ping').hidden = offlineEdition
     byId('ping').textContent = ping === undefined ? '— ms' : `${Math.round(ping)} ms`
     if (this.lastBalance !== undefined && you.gralats > this.lastBalance) effect('collect')
     this.lastBalance = you.gralats

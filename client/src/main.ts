@@ -5,9 +5,10 @@ import { MAP_PATH } from '../../shared/config/index.js'
 import { TIPS } from '../../shared/config/tips.js'
 import { readMap } from '../../shared/map.js'
 import { loadEntry } from '../../shared/splash.js'
-import { getStatus, Network } from './net.js'
+import { getStatus, Network, type GameTransport } from './net.js'
 import { startMusic, unlockAudio } from './ui/audio.js'
 import { bootSplash, byId, requestMobileLandscape } from './ui/splash.js'
+import { offlineEdition } from './offline/mode.js'
 import type { launchGame } from './world-scene.js'
 
 bootSplash()
@@ -22,7 +23,7 @@ let connecting = false
 let connected = false
 let entered = false
 let game: ReturnType<typeof launchGame> | undefined
-let net: Network | undefined
+let net: GameTransport | undefined
 let atlasUrl: string | undefined
 
 async function showStatus() {
@@ -32,8 +33,16 @@ async function showStatus() {
     status.textContent = `Servidor online · ${online} ${online === 1 ? 'jogador' : 'jogadores'}`
   } catch { status.textContent = 'Servidor offline' }
 }
-void showStatus()
-setInterval(() => void showStatus(), 7000)
+if (offlineEdition) {
+  document.title = 'Terralume Offline'
+  document.documentElement.dataset.edition = 'offline'
+  document.querySelector('#fallback-title p')!.textContent = 'Edição offline'
+  byId('identify').hidden = true
+  status.textContent = 'Jogo solo · progresso salvo neste aparelho'
+} else {
+  void showStatus()
+  setInterval(() => void showStatus(), 7000)
+}
 
 async function fetchAssets() {
   const response = await fetch(MAP_PATH, { signal: AbortSignal.timeout(6500) })
@@ -67,33 +76,43 @@ function presentError(message: string) {
   label.textContent = message
   retry.hidden = false
   connecting = false
-  void showStatus()
+  if (!offlineEdition) void showStatus()
 }
 
 async function play() {
   if (connecting || connected) return
   unlockAudio()
-  if (!entered) requestMobileLandscape()
+  if (!offlineEdition && !entered) requestMobileLandscape()
   entered = true
   connecting = true
   splash.classList.add('is-loading')
   if (bottom) bottom.hidden = true
   if (loading) loading.hidden = false
   retry.hidden = true
-  byId('tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)]
-  const network = new Network()
-  net = network
+  const tips = offlineEdition ? TIPS.filter(tip => !tip.includes('chat')) : TIPS
+  byId('tip').textContent = tips[Math.floor(Math.random() * tips.length)]
   let interrupted: string | undefined
-  network.onClosed = event => {
-    interrupted = [4000,4001,4003,1008].includes(event.code) && event.reason ? event.reason : 'Conexão com o servidor perdida.'
-    if (connected) presentError(interrupted)
-  }
   try {
-    const { map, character } = await loadEntry(fetchAssets, phase => network.connect(phase), phase => {
-      if (phase === 'map') { progress.value = 0; label.textContent = 'Carregando o mapa…' }
-      if (phase === 'connection') { progress.value = 1; label.textContent = 'Conectando…' }
-      if (phase === 'character') { progress.value = 2; label.textContent = 'Chamando seu personagem…' }
-    })
+    const { map, character, network } = await (async () => {
+      let transport: GameTransport | undefined
+      let assets: Awaited<ReturnType<typeof fetchAssets>> | undefined
+      const entry = await loadEntry(async () => (assets = await fetchAssets()), async phase => {
+        if (!assets) throw new Error('Mapa indisponível.')
+        transport = offlineEdition ? new (await import('./offline/transport.js')).SoloTransport(assets.parsed) : new Network()
+        net = transport
+        transport.onClosed = event => {
+          interrupted = [4000,4001,4003,1008].includes(event.code) && event.reason ? event.reason : 'Conexão com o servidor perdida.'
+          if (connected) presentError(interrupted)
+        }
+        return transport.connect(phase)
+      }, phase => {
+        if (phase === 'map') { progress.value = 0; label.textContent = 'Carregando o mapa…' }
+        if (phase === 'connection') { progress.value = 1; label.textContent = offlineEdition ? 'Preparando o vilarejo…' : 'Conectando…' }
+        if (phase === 'character') { progress.value = 2; label.textContent = 'Chamando seu personagem…' }
+      })
+      if (!transport) throw new Error('Jogo indisponível.')
+      return { ...entry, network:transport }
+    })()
     if (interrupted) throw new Error(interrupted)
     const { launchGame: launch } = await import('./world-scene.js')
     game = launch(map, network, character.you)
@@ -112,9 +131,9 @@ async function play() {
 
 byId('play').onclick = () => void play()
 retry.onclick = () => void play()
-window.addEventListener('pagehide', () => net?.close())
+window.addEventListener('pagehide', event => { if (!offlineEdition || !event.persisted) net?.close() })
 window.addEventListener('pageshow', event => {
-  if (event.persisted && entered) presentError('Conexão pausada. Entre de novo para continuar.')
+  if (!offlineEdition && event.persisted && entered) presentError('Conexão pausada. Entre de novo para continuar.')
 })
 byId('identify').onclick = () => { void import('./ui/account.js').then(({ identify }) => identify()) }
 

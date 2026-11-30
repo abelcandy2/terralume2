@@ -2,6 +2,28 @@
 
 MMO 2D top-down de navegador. A Etapa 1 inclui abertura, o vilarejo, movimento em oito direções, convidados persistentes, chat, espada, luva, monstros e gralats.
 
+## Edição Android offline
+
+[Baixar Terralume-Offline.apk](https://github.com/abelcandy2/terralume2/releases/download/v0.2.0-android.1/Terralume-Offline.apk)
+
+Abra o APK no celular e instale. Requer Android 8.0 ou superior com Android System WebView atualizado. O jogo funciona em modo avião após a instalação. A edição solo mantém mapa, controles de toque, combate, inventário, cosméticos e perfil local. O progresso fica no aparelho. A edição online continua disponível no navegador para partidas com outras pessoas.
+
+### Compilar o APK
+
+Use um JDK no PATH, o Android SDK Platform 35, Build Tools 35.0.0 e um keystore. Mantenha o keystore e a senha fora do repositório. Use a mesma chave para futuras atualizações do aplicativo.
+
+```bash
+npm ci
+ANDROID_SDK_ROOT=/caminho/android-sdk \
+  TERRALUME_SIGNING_KEYSTORE=/caminho/terralume.pkcs12 \
+  TERRALUME_SIGNING_PASS_FILE=/caminho/senha \
+  npm run build:android
+```
+
+O script lê a senha de um arquivo de uma linha e usa o alias `terralume` por padrão. O APK sai em `android/dist/Terralume-Offline.apk`. O WebView entrega os recursos do próprio APK pelo endereço local `https://terralume.local`. O manifesto inclui a permissão necessária ao WebView para carregar a origem HTTPS virtual. O aplicativo bloqueia requisições para origens externas.
+
+Use `npm run test:offline` para verificar em Chromium o modo landscape, movimento por toque, perfil e recuperação do progresso com as chamadas à API bloqueadas. `npm run test:ui` continua testando a edição online.
+
 ## Instalação e execução
 
 Use Node.js 20, 22 ou 24, com npm. A instalação do módulo SQLite pode requerer Python e um compilador C++ quando não houver binário disponível para a plataforma.

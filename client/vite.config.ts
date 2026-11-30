@@ -1,7 +1,14 @@
 import { defineConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
 
-export default defineConfig({
+const offlineCsp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' blob:; media-src 'self' blob: data:; form-action 'self'; base-uri 'none'"
+export default defineConfig(({ mode }) => ({
+  plugins: mode === 'android' ? [{
+    name: 'terralume-offline-policy',
+    transformIndexHtml: () => [{
+      tag: 'meta', attrs: { 'http-equiv':'Content-Security-Policy', content:offlineCsp }, injectTo:'head-prepend',
+    }],
+  }] : [],
   server: {
     host: '0.0.0.0',
     port: Number(process.env.CLIENT_PORT ?? 5173),
@@ -23,4 +30,4 @@ export default defineConfig({
       },
     }])),
   },
-})
+}))

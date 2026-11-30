@@ -1,3 +1,4 @@
+import { offlineEdition } from '../offline/mode.js'
 import { KEYBINDS } from '../config/keybinds.js'
 import { alignmentColor } from '../../../shared/config/alignment.js'
 import { ITEMS } from '../../../shared/config/items.js'
@@ -70,6 +71,7 @@ function render(profile: ProfileView, index: number, links: ProfileLinks, back?:
   const { panel, body, title, footer } = show(profile.name, back)
   const redraw = (page: number) => render(profile, (page + 3) % 3, links, back)
   title.prepend(avatar(profile, 'down', true), element('span', profile.online ? '● ' : '○ ', profile.online ? 'profile-online' : 'profile-offline'))
+  if (offlineEdition) title.append(' · Local')
   if (profile.owner) title.append(' [ADM]')
   panel.onkeydown = event => {
     if (event.code !== KEYBINDS.profilePrev && event.code !== KEYBINDS.profileNext) return
@@ -161,7 +163,7 @@ function editProfile(profile: ProfileView, tab: number, links: ProfileLinks, bac
     })
   }
   if (tab === 0) {
-    body.append(element('p','Esses dados estão salvos no servidor'), button('Apagar Dados', () => {
+    body.append(element('p',offlineEdition ? 'Esses dados estão salvos neste aparelho' : 'Esses dados estão salvos no servidor'), button('Apagar Dados', () => {
       if (confirm('Voltar o nome para player? Os outros dados serão preservados.')) save({ kind: 'profileReset' })
     }))
     if (links.guild) body.append(button('Guildas', () => links.guild?.(() => editProfile(profile, tab, links, back))))
@@ -210,7 +212,7 @@ function editProfile(profile: ProfileView, tab: number, links: ProfileLinks, bac
     const icons = ['♜','☺','✦','◆','⬟','⚔','▣']
     COSMETICS.forEach((key, i) => choices.append(button(`${icons[i]} ${key}`, () => {
       const select = element('div', '', 'cosmetic-options')
-      for (let option = 0; option <= (key === 'Hat' || key === 'Accessory' ? 4 : 3); option++) {
+      for (let option = 0; option <= (!offlineEdition && (key === 'Hat' || key === 'Accessory') ? 4 : 3); option++) {
         select.append(button(option === 4 ? 'VIP' : `Opção ${option + 1}`, () => {
           look.cosmetics[key] = option
           update()

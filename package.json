@@ -18,7 +18,10 @@
     "test:keyboard": "playwright test keyboard.spec.ts",
     "build": "tsc --noEmit && vite build client && tsc -p tsconfig.server.json",
     "splash": "node scripts/splash.mjs",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "build:offline": "vite build client --mode android --outDir ../android/build/assets/game --emptyOutDir",
+    "build:android": "bash scripts/build-android.sh",
+    "test:offline": "npm run build:offline && playwright test --config playwright.offline.config.ts"
   },
   "dependencies": {
     "@fontsource/crimson-text": "^5.2.0",

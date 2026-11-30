@@ -1,3 +1,4 @@
+import { offlineEdition } from './offline/mode.js'
 import { GameMenu } from './ui/menu.js'
 import { ProfileTap } from '../../shared/profile-input.js'
 import { applyPreferences } from './ui/profile.js'
@@ -9,7 +10,7 @@ import { facing, IDLE, type Point, type Vector } from '../../shared/movement.js'
 import type { PlayerView, SelfView, ServerMessage } from '../../shared/protocol.js'
 import { playerTexture, worldTextures } from './art.js'
 import { interpolate, SnapshotBuffer } from './interpolation.js'
-import { Network } from './net.js'
+import type { GameTransport } from './net.js'
 import { Prediction } from './prediction.js'
 import { volumes } from './ui/splash.js'
 import { effect } from './ui/audio.js'
@@ -55,7 +56,7 @@ export class WorldScene extends Phaser.Scene {
   private lastAction: SelfView['action'] = null
   private lastRendered?: Point
 
-  constructor(private readonly assets: MapAssets, private readonly net: Network, initial: SelfView, private readonly ready: () => void, private readonly failed: (err: unknown) => void) {
+  constructor(private readonly assets: MapAssets, private readonly net: GameTransport, initial: SelfView, private readonly ready: () => void, private readonly failed: (err: unknown) => void) {
     super('Vilarejo')
     this.you = initial
   }
@@ -252,7 +253,7 @@ export class WorldScene extends Phaser.Scene {
         this.flakes.fillRect(x,y,n%5 ? 1 : 2,n%5 ? 1 : 2)
       }
     }
-    if (now >= this.pingAt) {
+    if (!offlineEdition && now >= this.pingAt) {
       this.pingAt = now + 1000
       this.net.send({ type: 'ping', stamp: now })
     }
@@ -300,7 +301,7 @@ export class WorldScene extends Phaser.Scene {
   }
 }
 
-export function launchGame(assets: MapAssets, net: Network, you: SelfView) {
+export function launchGame(assets: MapAssets, net: GameTransport, you: SelfView) {
   let game: Phaser.Game
   let timeout: ReturnType<typeof setTimeout>
   const loaded = new Promise<void>((resolve, reject) => {

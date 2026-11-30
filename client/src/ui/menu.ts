@@ -1,3 +1,4 @@
+import { offlineEdition } from '../offline/mode.js'
 import { openRanking, openWorldMap } from './rankings.js'
 import { z } from 'zod'
 import { GAME_NAME, GAME_SUBTITLE, VERSION } from '../../../shared/config/index.js'
@@ -21,14 +22,26 @@ export class GameMenu {
   profile(id: number) {
     void openProfile(id, {
       inventory: (slot, back) => { void openInventory(slot,back) },
+      ...(offlineEdition ? {} : {
       whisper: this.whisper, guild: this.guild,
       friend: async (target: number) => { await api(ok,{ kind:'friendRequest',id:target }) },
+      }),
     })
   }
   guild = (back = this.open) => { show('Guildas',back).body.textContent = 'Em breve.' }
 
   open = () => {
     const { body, footer } = show(GAME_NAME)
+    if (offlineEdition) {
+      body.append(element('p','Jogo solo · progresso salvo neste aparelho'))
+      const controls = element('div','','feature-fields')
+      controls.append(button('Perfil',() => { void openProfile(undefined,{
+        inventory:(slot,back) => { void openInventory(slot,back) },
+      },this.open) }),button('Mapa',() => { void openWorldMap(this.open) }),button('Sobre',this.about))
+      body.append(controls)
+      footer.append(button('Ajuda',this.help))
+      return
+    }
     const tiles = element('div','','menu-grid')
     const options: { label:string; icon:string; action:() => void; badge?: 'news' | 'pm' | 'friends'; disabled?: boolean }[] = [
       { label:'Identificar', icon:'✉', action:() => { void identify(this.open) } },

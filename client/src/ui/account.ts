@@ -1,8 +1,11 @@
 import { z } from 'zod'
 import { accountResult } from '../../../shared/account.js'
+import { offlineEdition } from '../offline/mode.js'
+import { localRequest } from '../offline/api.js'
 import { TOKEN_KEY, url } from '../net.js'
 
 export async function request<T>(path: string, schema: z.ZodType<T>, body?: object): Promise<T> {
+  if (offlineEdition) return schema.parse(localRequest(path,body))
   const token = localStorage.getItem(TOKEN_KEY)
   const response = await fetch(url(path), {
     method: body ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(12000),

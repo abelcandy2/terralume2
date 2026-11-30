@@ -8,3 +8,10 @@ playwright-report/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+android/build/
+android/dist/
+*.jks
+*.keystore
+*.pkcs12
+*.p12

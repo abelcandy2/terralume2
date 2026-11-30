@@ -5,6 +5,7 @@ const baseURL = external ?? 'http://127.0.0.1:4180'
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
+  testIgnore: '**/offline.spec.ts',
   workers: 1,
   use: {
     baseURL,

@@ -13,7 +13,15 @@ export async function getStatus() {
   return statusSchema.parse(await response.json())
 }
 
-export class Network {
+export interface GameTransport {
+  onMessage?: (msg: ServerMessage) => void
+  onClosed?: (event: CloseEvent) => void
+  connect(phase: (phase: 'character') => void): Promise<Welcome>
+  send(msg: ClientMessage): void
+  close(): void
+}
+
+export class Network implements GameTransport {
   private socket?: WebSocket
   onMessage?: (msg: ServerMessage) => void
   onClosed?: (event: CloseEvent) => void

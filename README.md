@@ -2,13 +2,13 @@
 
 MMO 2D top-down de navegador. A Etapa 1 inclui abertura, o vilarejo, movimento em oito direções, convidados persistentes, chat, espada, luva, monstros e gralats.
 
-## Edição Android offline
+## Terralume 3D para Android
 
-[Baixar Terralume-Offline.apk](https://raw.githubusercontent.com/abelcandy2/terralume2/android-downloads/v0.2.0-android.1/Terralume-Offline.apk)
+[Baixar Terralume 3D 0.1.0](https://raw.githubusercontent.com/abelcandy2/terralume2/android-downloads/v0.2.0-android.1/Terralume-Offline.apk?versao=3d-0.1.0)
 
-Abra o APK no celular e instale. Requer Android 8.0 ou superior com Android System WebView atualizado. O jogo funciona em modo avião após a instalação. A edição solo mantém mapa, controles de toque, combate, inventário, cosméticos e perfil local. O progresso fica no aparelho. A edição online continua disponível no navegador para partidas com outras pessoas.
+O download Android atual é um protótipo solo e offline com câmera de cima inclinada. O APK de teste é para Android ARM64 e instala como um aplicativo separado, com progresso próprio.
 
-### Compilar o APK
+### Compilar a edição Android 2D deste código-fonte
 
 Use um JDK no PATH, o Android SDK Platform 35, Build Tools 35.0.0 e um keystore. Mantenha o keystore e a senha fora do repositório. Use a mesma chave para futuras atualizações do aplicativo.
 

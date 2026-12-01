@@ -1,9 +1,9 @@
-## Terralume Offline 0.6.0 para Android
+# Terralume 3D para Android
 
-Baixe [Terralume-Offline.apk](https://raw.githubusercontent.com/abelcandy2/terralume2/android-downloads/v0.2.0-android.1/Terralume-Offline.apk), abra o arquivo no celular e instale. O jogo roda em modo solo em Campos e salva o progresso no aparelho. Os recursos multiplayer e as regiões online precisam de um servidor separado.
+[Baixar Terralume 3D 0.1.0](https://raw.githubusercontent.com/abelcandy2/terralume2/android-downloads/v0.2.0-android.1/Terralume-Offline.apk?versao=3d-0.1.0)
 
-Requer Android 8.0 ou superior e o Android System WebView atualizado. Instale a nova versão por cima da anterior para manter o progresso. Desinstalar apaga o progresso local.
+Protótipo solo e offline com câmera de cima inclinada. Explore a praça, corte mato e recolha gralats. Em landscape, use o joystick na esquerda e o botão **Cortar** na direita.
 
-O endereço de download é o mesmo da versão anterior.
+O APK de teste é para celulares Android ARM64. O Terralume 3D instala como aplicativo separado, com progresso próprio.
 
-SHA-256 do APK `4cdc35213497cf4d3e28fe4d4532393e2221281ed03f4cf2b022e4913a7e070e`
+SHA-256 do APK: 1508e668264bd677cc555a293bff44cec52c4ff73bcdd3a1b46f442b260dbe4c
